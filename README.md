@@ -74,20 +74,6 @@ npm run benchmark:10k    # 10,000-record streaming + worker_threads benchmark
 
 ## Architecture
 
-```
-┌─────────────┐      ┌─────────────┐      ┌─────────────┐      ┌─────────────────────┐
-│   Web UI    │─────>│   Express   │─────>│    Redis    │─────>│       Worker        │
-│ Next.js     │      │     API     │      │  (BullMQ)   │      │ (Cursor Stream +    │
-│   :3005     │      │    :4000    │      │    :6390    │      │  worker_threads)    │
-└─────────────┘      └─────────────┘      └─────────────┘      └─────────────────────┘
-                            │                                             │
-                            ▼                                             ▼
-                     ┌─────────────┐                               ┌─────────────┐
-                     │   SQLite    │                               │    Disk     │
-                     │  (Prisma)   │                               │ (PDF/Logos) │
-                     └─────────────┘                               └─────────────┘
-```
-
 ### How a Report is Generated
 
 ```mermaid
