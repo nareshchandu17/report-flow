@@ -1,17 +1,45 @@
 import { Router, Request, Response } from 'express';
-import { prisma, generateSalesSummary, generateOrderAnalytics } from 'database';
-import { CreateReportSchema, PaginationSchema, JOB_STATUS, REPORT_TYPES } from 'shared';
+import { prisma, generateSalesSummary, generateOrderAnalytics, generateReportAnalytics } from 'database';
+import {
+  CreateReportSchema,
+  DEFAULT_REPORT_LAYOUT_CONFIG,
+  PaginationSchema,
+  JOB_STATUS,
+  REPORT_TYPES,
+  DatasetSchemaMetadata,
+  FormulaMetricDefinition,
+  ReportLayoutConfig,
+  applyAndValidateSchemaOverrides,
+  resolveAndValidateFormulas,
+} from 'shared';
 import { reportQueue } from '../queue';
-import { authMiddleware, optionalAuthMiddleware } from '../middleware/auth';
+import { authMiddleware } from '../middleware/auth';
 import { createReadStream } from 'fs';
 import { stat } from 'fs/promises';
+import path from 'path';
+import { env } from '../config/env';
 
 const router = Router();
 
-// GET /api/reports/:id/download (Publicly accessible with valid report UUID, validates user if authenticated)
-router.get('/:id/download', optionalAuthMiddleware, async (req: Request, res: Response) => {
+function sanitizeDownloadFilename(name: string): string {
+  const base = path.basename(name || 'report.pdf');
+  return base.replace(/[\r\n"\\\/]/g, '_').replace(/[^\x20-\x7E]/g, '_') || 'report.pdf';
+}
+
+function sanitizeDatasetResponse(dataset: any) {
+  if (!dataset) return dataset;
+  const { storagePath, ...rest } = dataset;
+  return rest;
+}
+
+// Apply auth middleware to ALL report routes including downloads
+router.use(authMiddleware);
+
+// GET /api/reports/:id/download (strictly requires auth + report ownership)
+router.get('/:id/download', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const userId = req.currentUser.id;
 
     const report = await prisma.reportJob.findUnique({
       where: { id },
@@ -22,7 +50,7 @@ router.get('/:id/download', optionalAuthMiddleware, async (req: Request, res: Re
       return res.status(404).json({ error: { code: 'REPORT_NOT_FOUND', message: 'Report artifact could not be found' } });
     }
 
-    if (req.currentUser && report.userId !== req.currentUser.id) {
+    if (report.userId !== userId) {
       return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this report' } });
     }
 
@@ -31,104 +59,32 @@ router.get('/:id/download', optionalAuthMiddleware, async (req: Request, res: Re
     }
 
     const artifact = report.artifact;
-    
+    const resolvedArtifactPath = path.resolve(artifact.storagePath);
+    const reportsRoot = path.resolve(env.REPORTS_STORAGE_DIR);
+    if (!resolvedArtifactPath.startsWith(reportsRoot + path.sep)) {
+      req.log?.error({ jobId: id }, 'Blocked download outside reports storage directory');
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Invalid report artifact path' } });
+    }
+
     try {
-      await stat(artifact.storagePath);
+      await stat(resolvedArtifactPath);
     } catch {
       return res.status(404).json({ error: { code: 'FILE_NOT_FOUND', message: 'Artifact file is missing' } });
     }
 
+    const safeFileName = sanitizeDownloadFilename(artifact.fileName);
     res.setHeader('Content-Type', artifact.mimeType);
-    res.setHeader('Content-Disposition', `attachment; filename="${artifact.fileName}"`);
-    
-    const readStream = createReadStream(artifact.storagePath);
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFileName}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    const readStream = createReadStream(resolvedArtifactPath);
+    readStream.on('error', (err) => {
+      req.log.error({ err, jobId: id }, 'Error streaming report artifact');
+      if (!res.headersSent) {
+        res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Failed to stream report file' } });
+      }
+    });
     readStream.pipe(res);
-  } catch (error) {
-    req.log.error(error);
-    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred' } });
-  }
-});
-
-// Apply auth middleware to all other routes
-router.use(authMiddleware);
-
-// POST /api/auth/register
-router.post('/auth/register', async (req: Request, res: Response) => {
-  try {
-    const { name, email, password } = req.body;
-
-    if (!name || !email || !password) {
-      return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Missing required fields' } });
-    }
-
-    const bcrypt = (await import('bcrypt')).default;
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const user = await prisma.user.create({
-      data: { name, email, password: hashedPassword }
-    });
-
-    const jwt = (await import('jsonwebtoken')).default;
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET || 'dev-secret', { expiresIn: '7d' });
-
-    res.json({ user: { id: user.id, name: user.name, email: user.email }, token });
-  } catch (error: any) {
-    if (error.code === 'P2002') {
-      return res.status(409).json({ error: { code: 'USER_EXISTS', message: 'Email already registered' } });
-    }
-    req.log.error(error);
-    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred' } });
-  }
-});
-
-// POST /api/auth/login
-router.post('/auth/login', async (req: Request, res: Response) => {
-  try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Missing email or password' } });
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { email }
-    });
-
-    if (!user || !user.password) {
-      return res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' } });
-    }
-
-    const bcrypt = (await import('bcrypt')).default;
-    const validPassword = await bcrypt.compare(password, user.password);
-
-    if (!validPassword) {
-      return res.status(401).json({ error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' } });
-    }
-
-    const jwt = (await import('jsonwebtoken')).default;
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET || 'dev-secret', { expiresIn: '7d' });
-
-    res.json({ user: { id: user.id, name: user.name, email: user.email }, token });
-  } catch (error) {
-    req.log.error(error);
-    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred' } });
-  }
-});
-
-// Apply auth middleware to all other routes
-router.use(authMiddleware);
-
-// GET /api/datasets
-router.get('/datasets', async (req: Request, res: Response) => {
-  try {
-    const userId = req.currentUser.id;
-
-    const datasets = await prisma.dataset.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' }
-    });
-
-    res.json(datasets);
   } catch (error) {
     req.log.error(error);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred' } });
@@ -138,23 +94,77 @@ router.get('/datasets', async (req: Request, res: Response) => {
 // GET /api/reports/preview
 router.get('/preview', async (req: Request, res: Response) => {
   try {
-    const { type, fromDate, toDate, datasetId } = req.query;
-    
-    if (!type || !fromDate || !toDate || !datasetId) {
-      return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Missing required query parameters' } });
+    const userId = req.currentUser.id;
+    const { type, fromDate, toDate, datasetId, templateId, topOrdersLimit } = req.query;
+
+    if (!datasetId || typeof datasetId !== 'string') {
+      return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'datasetId query parameter is required' } });
+    }
+
+    const dataset = await prisma.dataset.findUnique({ where: { id: datasetId } });
+    if (!dataset) {
+      return res.status(404).json({ error: { code: 'DATASET_NOT_FOUND', message: 'Dataset not found' } });
+    }
+    if (dataset.userId !== userId) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this dataset' } });
+    }
+
+    // Multi-chart builder preview mode (when templateId is provided OR type is omitted)
+    if (templateId || !type) {
+      let layoutConfig: ReportLayoutConfig = DEFAULT_REPORT_LAYOUT_CONFIG;
+      if (templateId && typeof templateId === 'string') {
+        const template = await prisma.reportTemplate.findUnique({ where: { id: templateId } });
+        if (!template) {
+          return res.status(404).json({ error: { code: 'TEMPLATE_NOT_FOUND', message: 'Template not found' } });
+        }
+        if (template.userId !== userId) {
+          return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this template' } });
+        }
+        try {
+          layoutConfig = JSON.parse(template.layoutConfig) as ReportLayoutConfig;
+        } catch {
+          layoutConfig = DEFAULT_REPORT_LAYOUT_CONFIG;
+        }
+      }
+
+      const from = fromDate ? new Date(fromDate as string) : undefined;
+      const to = toDate ? new Date(toDate as string) : undefined;
+      if (from && isNaN(from.getTime())) {
+        return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Invalid fromDate parameter' } });
+      }
+      if (to && isNaN(to.getTime())) {
+        return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Invalid toDate parameter' } });
+      }
+      if (to) to.setHours(23, 59, 59, 999);
+
+      const analytics = await generateReportAnalytics(datasetId, userId, {
+        fromDate: from,
+        toDate: to,
+        topOrdersLimit: topOrdersLimit ? Number(topOrdersLimit) : 10,
+      });
+
+      return res.json({
+        ...analytics,
+        layoutConfig,
+      });
+    }
+
+    if (!fromDate || !toDate) {
+      return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Missing required date query parameters' } });
     }
 
     const from = new Date(fromDate as string);
     const to = new Date(toDate as string);
-    
-    // Set toDate to end of day to include all data on the last day
+    if (isNaN(from.getTime()) || isNaN(to.getTime())) {
+      return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Invalid date parameters' } });
+    }
     to.setHours(23, 59, 59, 999);
 
     let data;
     if (type === 'SALES_SUMMARY') {
-      data = await generateSalesSummary(from, to, datasetId as string);
+      data = await generateSalesSummary(from, to, datasetId);
     } else if (type === 'ORDER_ANALYTICS') {
-      data = await generateOrderAnalytics(from, to, datasetId as string);
+      data = await generateOrderAnalytics(from, to, datasetId);
     } else {
       return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Invalid report type' } });
     }
@@ -178,7 +188,7 @@ router.post('/', async (req: Request, res: Response) => {
       return res.status(400).json({ error: { code: 'INVALID_INPUT', message: 'Invalid report parameters' } });
     }
 
-    const { reportType, fromDate, toDate, datasetId } = parsed.data;
+    const { reportType, fromDate, toDate, datasetId, templateId, layoutConfig, config } = parsed.data;
 
     // Verify dataset ownership
     const dataset = await prisma.dataset.findUnique({
@@ -189,9 +199,127 @@ router.post('/', async (req: Request, res: Response) => {
       return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this dataset' } });
     }
 
-    // Set toDate to end of day to include all data on the last day
-    const to = new Date(toDate);
-    to.setHours(23, 59, 59, 999);
+    // Resolve and snapshot layoutConfig (inline > templateId) + verify template & logo ownership
+    let resolvedLayoutSnapshot: ReportLayoutConfig | null = null;
+    let resolvedTemplateId: string | undefined;
+
+    if (templateId) {
+      const template = await prisma.reportTemplate.findUnique({ where: { id: templateId } });
+      if (!template) {
+        return res.status(404).json({ error: { code: 'TEMPLATE_NOT_FOUND', message: 'Report template not found' } });
+      }
+      if (template.userId !== userId) {
+        return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this template' } });
+      }
+      resolvedTemplateId = template.id;
+      try {
+        resolvedLayoutSnapshot = JSON.parse(template.layoutConfig) as ReportLayoutConfig;
+      } catch {
+        resolvedLayoutSnapshot = null;
+      }
+    }
+
+    if (layoutConfig) {
+      resolvedLayoutSnapshot = layoutConfig;
+    }
+
+    if (resolvedLayoutSnapshot?.branding?.logoAssetId) {
+      const asset = await prisma.brandAsset.findUnique({
+        where: { id: resolvedLayoutSnapshot.branding.logoAssetId },
+      });
+      if (!asset || asset.userId !== userId) {
+        return res.status(403).json({
+          error: { code: 'FORBIDDEN', message: 'You do not have access to the specified logo asset' },
+        });
+      }
+    }
+
+    // If schemaOverrides are supplied on report creation, validate server-side and persist
+    let activeSchema: DatasetSchemaMetadata | null = null;
+    if (dataset.schemaJson) {
+      try {
+        activeSchema = JSON.parse(dataset.schemaJson) as DatasetSchemaMetadata;
+      } catch {
+        activeSchema = null;
+      }
+    }
+
+    if (req.body?.schemaOverrides && typeof req.body.schemaOverrides === 'object') {
+      if (!activeSchema) {
+        return res.status(400).json({
+          error: { code: 'NO_SCHEMA', message: 'Schema metadata not available for this dataset' }
+        });
+      }
+      const validation = applyAndValidateSchemaOverrides(
+        activeSchema,
+        req.body.schemaOverrides as Record<string, string>
+      );
+      if (!validation.valid) {
+        return res.status(400).json({
+          error: { code: 'INVALID_SCHEMA_OVERRIDE', message: validation.errors.join('; ') },
+          errors: validation.errors
+        });
+      }
+      activeSchema = validation.updatedSchema;
+      await prisma.dataset.update({
+        where: { id: dataset.id },
+        data: {
+          schemaJson: JSON.stringify(activeSchema),
+          schemaStatus: activeSchema.status
+        }
+      });
+    }
+
+    // Snapshot and validate calculated metric formulas into job config so active jobs stay immutable
+    let snapshotFormulas: FormulaMetricDefinition[] = [];
+    if (config?.formulas) {
+      snapshotFormulas = config.formulas;
+    } else if (dataset.formulasJson) {
+      try {
+        const parsedFormulas = JSON.parse(dataset.formulasJson);
+        if (Array.isArray(parsedFormulas)) snapshotFormulas = parsedFormulas;
+      } catch {
+        snapshotFormulas = [];
+      }
+    }
+
+    if (snapshotFormulas.length > 0 && activeSchema) {
+      const formulaCheck = resolveAndValidateFormulas(activeSchema.columns, snapshotFormulas);
+      if (!formulaCheck.valid) {
+        return res.status(400).json({
+          error: {
+            code: 'INVALID_FORMULA',
+            message: formulaCheck.issues.map((i) => i.message).join('; ')
+          },
+          issues: formulaCheck.issues
+        });
+      }
+      snapshotFormulas = formulaCheck.ordered.map((o) => o.metric);
+    }
+
+    // Validate selectedColumnIds against actual dataset schema columns
+    let validatedConfig = config;
+    if (config?.selectedColumnIds && activeSchema) {
+      const validIds = new Set(activeSchema.columns.map((c) => c.id));
+      const filteredIds = config.selectedColumnIds.filter((id) => validIds.has(id));
+      if (filteredIds.length === 0) {
+        return res.status(400).json({
+          error: { code: 'INVALID_CONFIG', message: 'At least one valid dataset column must be selected' }
+        });
+      }
+      validatedConfig = { ...config, selectedColumnIds: filteredIds };
+    }
+    if (snapshotFormulas.length > 0) {
+      validatedConfig = { ...(validatedConfig || {}), formulas: snapshotFormulas };
+    }
+
+    // Set toDate to end of day to include all data on the last day (legacy date-filtered reports)
+    const now = new Date();
+    const resolvedFromDate = fromDate ? new Date(fromDate) : now;
+    const resolvedToDate = toDate ? new Date(toDate) : now;
+    if (toDate) {
+      resolvedToDate.setHours(23, 59, 59, 999);
+    }
 
     // Check idempotency
     if (idempotencyKey) {
@@ -203,20 +331,24 @@ router.post('/', async (req: Request, res: Response) => {
       }
     }
 
-    // Create report job in DB
+    // Create report job in DB (with immutable layoutSnapshot when custom layout/template used)
     const reportJob = await prisma.reportJob.create({
       data: {
         userId,
         datasetId,
+        templateId: resolvedTemplateId,
         reportType,
-        fromDate: new Date(fromDate),
-        toDate: to,
-        idempotencyKey
+        fromDate: resolvedFromDate,
+        toDate: resolvedToDate,
+        idempotencyKey,
+        configJson: validatedConfig ? JSON.stringify(validatedConfig) : undefined,
+        layoutSnapshot: resolvedLayoutSnapshot ? JSON.stringify(resolvedLayoutSnapshot) : undefined,
       }
     });
 
-    // Enqueue job in BullMQ
-    await reportQueue.add('generate-report', { jobId: reportJob.id });
+    // Enqueue job in BullMQ with stable jobId to prevent duplicate jobs
+    await reportQueue.add('generate-report', { jobId: reportJob.id }, { jobId: reportJob.id });
+    req.log.info({ jobId: reportJob.id, datasetId, reportType }, 'Report job queued');
 
     res.status(202).json({ jobId: reportJob.id, status: JOB_STATUS.QUEUED });
   } catch (error) {
@@ -232,7 +364,11 @@ router.get('/', async (req: Request, res: Response) => {
     const { status, type, search, sort = 'newest', fromDate, toDate, page = '1', limit = '10' } = req.query;
 
     // Validate pagination
-    const pagination = PaginationSchema.parse({ page, limit });
+    const parsedPagination = PaginationSchema.safeParse({ page, limit });
+    if (!parsedPagination.success) {
+      return res.status(400).json({ error: { code: 'INVALID_PAGINATION', message: 'Invalid pagination parameters' } });
+    }
+    const pagination = parsedPagination.data;
     const skip = (pagination.page - 1) * pagination.limit;
     
     const where: any = { userId };
@@ -270,7 +406,16 @@ router.get('/', async (req: Request, res: Response) => {
       prisma.reportJob.count({ where })
     ]);
 
-    res.json({ data: reports, total, page: pagination.page, limit: pagination.limit });
+    res.json({
+      data: reports.map((r) => ({
+        ...r,
+        dataset: sanitizeDatasetResponse(r.dataset),
+        artifact: r.artifact ? { ...r.artifact, storagePath: undefined } : null,
+      })),
+      total,
+      page: pagination.page,
+      limit: pagination.limit,
+    });
   } catch (error) {
     req.log.error(error);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred' } });
@@ -344,7 +489,10 @@ router.get('/:id', async (req: Request, res: Response) => {
       startedAt: report.startedAt,
       completedAt: report.completedAt,
       errorMessage: report.errorMessage,
-      dataset: report.dataset,
+      rowsProcessed: report.rowsProcessed,
+      durationMs: report.durationMs,
+      peakHeapMB: report.peakHeapMB,
+      dataset: sanitizeDatasetResponse(report.dataset),
       downloadAvailable: report.status === JOB_STATUS.COMPLETED && !!report.artifactId
     });
   } catch (error) {

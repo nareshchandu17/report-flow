@@ -14,18 +14,29 @@ model User {
   password  String?
   createdAt DateTime  @default(now())
 
-  jobs      ReportJob[]
-  datasets  Dataset[]
+  jobs        ReportJob[]
+  datasets    Dataset[]
+  templates   ReportTemplate[]
+  brandAssets BrandAsset[]
 }
 
 model Dataset {
-  id          String   @id @default(uuid())
-  userId      String
-  name        String
-  currency    String   @default("USD")
-  rowCount    Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String   @id @default(uuid())
+  userId          String
+  name            String
+  currency        String   @default("USD")
+  rowCount        Int      @default(0)
+  invalidRowCount Int      @default(0)
+  sourceFileName  String?
+  storagePath     String?
+  fileSize        Int?
+  columnsJson     String?
+  schemaJson      String?
+  schemaStatus    String?
+  formulasJson    String?
+  schemaType      String   @default("LEGACY")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   orders      Order[]
@@ -45,6 +56,8 @@ model Order {
   dataset      Dataset     @relation(fields: [datasetId], references: [id], onDelete: Cascade)
 
   @@index([datasetId])
+  @@index([datasetId, id])
+  @@index([datasetId, createdAt])
   @@index([createdAt])
   @@index([status])
 }
@@ -53,6 +66,7 @@ model ReportJob {
   id             String    @id @default(uuid())
   userId         String
   datasetId      String
+  templateId     String?
   reportType     String
   status         String    @default("QUEUED")
   fromDate       DateTime
@@ -62,6 +76,11 @@ model ReportJob {
   errorMessage   String?
   artifactId     String?   @unique
   idempotencyKey String?
+  configJson     String?
+  layoutSnapshot String?
+  rowsProcessed  Int?
+  durationMs     Int?
+  peakHeapMB     Float?
   createdAt      DateTime  @default(now())
   startedAt      DateTime?
   completedAt    DateTime?
@@ -69,13 +88,45 @@ model ReportJob {
 
   user           User            @relation(fields: [userId], references: [id])
   dataset        Dataset         @relation(fields: [datasetId], references: [id])
+  template       ReportTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   artifact       ReportArtifact? @relation(fields: [artifactId], references: [id])
 
   @@index([userId])
   @@index([datasetId])
+  @@index([templateId])
   @@index([status])
   @@index([createdAt])
   @@index([idempotencyKey])
+}
+
+model ReportTemplate {
+  id           String   @id @default(uuid())
+  userId       String
+  name         String
+  description  String?
+  layoutConfig String
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobs         ReportJob[]
+
+  @@index([userId])
+}
+
+model BrandAsset {
+  id          String   @id @default(uuid())
+  userId      String
+  filename    String
+  mimeType    String
+  storagePath String
+  sizeBytes   Int
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model ReportArtifact {

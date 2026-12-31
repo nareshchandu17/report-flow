@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { FileText, BarChart, FileOutput, Loader2, Calendar, DollarSign, ShoppingCart, CheckCircle, TrendingUp, AlertCircle, RefreshCw, Database, Upload, AlertTriangle, X } from "lucide-react";
+import { FileOutput, Loader2, Calendar, DollarSign, ShoppingCart, CheckCircle, TrendingUp, AlertCircle, RefreshCw, Database, Upload, AlertTriangle, X } from "lucide-react";
 import { api, ApiError, Dataset } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart as RechartsBarChart, Bar } from 'recharts';
@@ -33,7 +33,18 @@ export default function Dashboard() {
   const [toDate, setToDate] = useState(() => new Date().toISOString().split('T')[0]);
 
   // Preview Data State
-  const [previewData, setPreviewData] = useState<any>(null);
+  interface LegacyPreviewData {
+    title: string;
+    currency: string;
+    metrics: {
+      totalRevenue: number;
+      totalOrders: number;
+      completedOrders: number;
+      avgOrderValue: number;
+    };
+    tableData: Array<Record<string, string | number>>;
+  }
+  const [previewData, setPreviewData] = useState<LegacyPreviewData | null>(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(true);
   const [previewError, setPreviewError] = useState<string | null>(null);
 
@@ -56,7 +67,6 @@ export default function Dashboard() {
   useEffect(() => {
     const token = localStorage.getItem('auth_token');
     if (!token) {
-      setIsLoadingDatasets(false);
       router.push('/login');
       return;
     }
@@ -126,8 +136,8 @@ export default function Dashboard() {
         const data = await api.getReportPreview(reportType, from.toISOString(), to.toISOString(), selectedDataset);
         setPreviewData(data);
         setPreviewError(null);
-      } catch (err: any) {
-        setPreviewError(err.message || 'Failed to load preview data');
+      } catch (err: unknown) {
+        setPreviewError(err instanceof Error ? err.message : 'Failed to load preview data');
         setPreviewData(null);
       } finally {
         setIsLoadingPreview(false);
@@ -179,11 +189,11 @@ export default function Dashboard() {
       if (res.jobId) {
         router.push(`/reports/${res.jobId}`);
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       setToast({
         type: "error",
         title: "Report Generation Failed",
-        message: error.message || "Failed to generate report"
+        message: error instanceof Error ? error.message : "Failed to generate report"
       });
     } finally {
       setIsGenerating(false);
@@ -453,8 +463,8 @@ export default function Dashboard() {
                           boxShadow: '0 8px 32px rgba(0,0,0,0.5)'
                         }}
                         itemStyle={{ color: '#fff' }}
-                        labelFormatter={(label: any) => formatTooltipDate(label)}
-                        formatter={(value: any) => [value !== undefined ? formatCurrency(Number(value), previewData.currency) : '', 'Revenue']}
+                        labelFormatter={(label) => formatTooltipDate(String(label ?? ''))}
+                        formatter={(value) => [value !== undefined ? formatCurrency(Number(value), previewData.currency) : '', 'Revenue']}
                       />
                       <Area type="monotone" dataKey="Revenue" stroke="#3b82f6" strokeWidth={3} fillOpacity={1} fill="url(#colorRevenue)" />
                     </AreaChart>

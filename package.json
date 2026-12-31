@@ -18,7 +18,8 @@
     "build:apps": "npm run build --workspace=api && npm run build --workspace=worker && npm run build --workspace=web",
     "build": "npm run build:packages && npm run build:apps",
     "test": "npm run test --workspaces --if-present",
-    "test:benchmark": "node scripts/benchmark-5000-records.js"
+    "test:benchmark": "node scripts/benchmark-5000-records.js",
+    "benchmark:10k": "node scripts/benchmark-10000-records.js"
   },
   "devDependencies": {
     "@mermaid-js/mermaid-cli": "^11.16.0",

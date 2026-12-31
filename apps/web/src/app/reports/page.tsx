@@ -4,7 +4,6 @@ import { useEffect, useState, useRef, useCallback, Suspense } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { api, ApiError, ReportJob } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   RefreshCw,
@@ -20,10 +19,8 @@ import {
   AlertTriangle,
   X,
   CheckCircle2,
-  Clock,
-  ArrowUpDown
+  Clock
 } from "lucide-react";
-import Link from "next/link";
 
 export default function ReportsPage() {
   return (
@@ -118,17 +115,22 @@ function ReportsHistory() {
   }, [page, pageSize, statusFilter, search, sortOrder, fromDate, toDate, router]);
 
   useEffect(() => {
-    fetchReports();
-  }, [fetchReports]);
+    const timer = setTimeout(() => {
+      void fetchReports();
+    }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, pageSize, statusFilter, search, sortOrder, fromDate, toDate]);
 
   // Sync page state when URL query changes (e.g. browser back/forward buttons)
+  const pageInUrl = searchParams.get("page");
   useEffect(() => {
-    const pageInUrl = searchParams.get("page");
     const parsedPage = pageInUrl ? Math.max(1, parseInt(pageInUrl, 10) || 1) : 1;
     if (parsedPage !== page) {
-      setPage(parsedPage);
+      // Defer state sync to avoid synchronous cascading render warning
+      queueMicrotask(() => setPage(parsedPage));
     }
-  }, [searchParams, page]);
+  }, [pageInUrl, page]);
 
   // Dynamic route update on page change
   const handlePageChange = useCallback(
@@ -192,9 +194,9 @@ function ReportsHistory() {
       setReportToDelete(null);
       // Refresh list
       await fetchReports();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Failed to delete report:", err);
-      setDeleteError(err.message || "Failed to delete report");
+      setDeleteError(err instanceof Error ? err.message : "Failed to delete report");
     } finally {
       setIsDeleting(false);
     }

@@ -13,12 +13,45 @@ export interface User {
   email: string;
 }
 
+export type ColumnDataType = 'String' | 'Integer' | 'Decimal' | 'Boolean' | 'Date' | 'DateTime' | 'Unknown';
+export type EditableColumnDataType = Exclude<ColumnDataType, 'Unknown'>;
+
+export interface ColumnSchemaMetadata {
+  id: string;
+  headerKey: string;
+  originalName: string;
+  detectedType: ColumnDataType;
+  selectedType: ColumnDataType;
+  nonEmptyCount: number;
+  missingCount: number;
+  sampleValues: string[];
+  confidence: number;
+  status: 'DETECTED' | 'AMBIGUOUS' | 'EMPTY' | 'OVERRIDDEN';
+  sampledRowCount: number;
+  typeIssueCount?: number;
+}
+
+export interface DatasetSchemaMetadata {
+  status: 'DETECTED' | 'OVERRIDDEN';
+  sampledRows: number;
+  sampleLimit: number;
+  detectedAt: string;
+  updatedAt?: string;
+  columns: ColumnSchemaMetadata[];
+}
+
 export interface Dataset {
   id: string;
   userId: string;
   name: string;
   currency: string;
   rowCount: number;
+  invalidRowCount?: number;
+  sourceFileName?: string | null;
+  columns?: string[];
+  schemaStatus?: string | null;
+  schema?: DatasetSchemaMetadata | null;
+  schemaType?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -32,8 +65,40 @@ export interface ReportJob {
   startedAt?: string;
   completedAt?: string;
   errorMessage?: string;
+  rowsProcessed?: number | null;
+  durationMs?: number | null;
+  peakHeapMB?: number | null;
   downloadAvailable: boolean;
   dataset?: Dataset;
+}
+
+export interface FormulaMetric {
+  id: string;
+  name: string;
+  expression: string;
+  resultType?: ColumnDataType;
+  description?: string;
+}
+
+export interface ReportConfig {
+  title?: string;
+  selectedColumnIds?: string[];
+  includeStats?: {
+    numeric: boolean;
+    categorical: boolean;
+    date: boolean;
+  };
+  includeCharts?: boolean;
+  previewRows?: number;
+  formulas?: FormulaMetric[];
+  sections?: {
+    executiveOverview: boolean;
+    schemaOverview: boolean;
+    statisticalSummary: boolean;
+    visualAnalytics: boolean;
+    dataPreview: boolean;
+    processingSummary: boolean;
+  };
 }
 
 const getAuthHeaders = (): Record<string, string> => {
@@ -44,6 +109,88 @@ const getAuthHeaders = (): Record<string, string> => {
   }
   return token ? { 'Authorization': `Bearer ${token}` } : {};
 };
+
+export type ReportWidgetType =
+  | 'kpi_summary'
+  | 'revenue_trend_chart'
+  | 'category_bar_chart'
+  | 'status_donut_chart'
+  | 'top_orders_table'
+  | 'executive_notes';
+
+export type ThemePresetName =
+  | 'executive_slate'
+  | 'editorial_noir'
+  | 'minimal_ivory'
+  | 'corporate_cobalt';
+
+export type ReportFontFamily = 'Helvetica' | 'Times-Roman' | 'Courier';
+
+export interface ReportWidgetConfig {
+  id: string;
+  type: ReportWidgetType;
+  title: string;
+  colSpan: 1 | 2;
+  visible: boolean;
+  config?: {
+    limit?: number;
+    text?: string;
+    chartStyle?: 'line' | 'area';
+  };
+}
+
+export interface ReportLayoutConfig {
+  widgets: ReportWidgetConfig[];
+  theme: {
+    preset: ThemePresetName;
+    primaryColor: string;
+    accentColor: string;
+    fontFamily: ReportFontFamily;
+    showPageNumbers: boolean;
+  };
+  branding: {
+    companyName: string;
+    logoAssetId?: string | null;
+    footerText?: string;
+  };
+}
+
+export interface ReportTemplate {
+  id: string;
+  name: string;
+  description?: string | null;
+  layoutConfig: ReportLayoutConfig;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BrandLogoAsset {
+  id: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface ReportAnalyticsData {
+  datasetId: string;
+  datasetName: string;
+  currency: string;
+  dateRange: string;
+  kpis: {
+    totalRevenue: number;
+    totalOrders: number;
+    avgOrderValue: number;
+    completedOrders: number;
+    completionRate: number;
+  };
+  revenueByDate: Array<{ date: string; orders: number; revenue: number }>;
+  revenueByCategory: Array<{ category: string; orders: number; revenue: number }>;
+  ordersByStatus: Array<{ status: string; count: number; amount: number; percent: number }>;
+  topOrders: Array<{ id: string; customerName: string; amount: number; status: string; createdAt: string }>;
+  layoutConfig?: ReportLayoutConfig;
+}
 
 export const api = {
   register: async (name: string, email: string, password: string) => {
@@ -110,14 +257,109 @@ export const api = {
     return res.json();
   },
 
-  createDataset: async (name: string, currency: string, csvData: string, columnMapping: any) => {
+  uploadCSVFile: async (file: File, options?: { name?: string; currency?: string; generateReport?: boolean }) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (options?.name) formData.append('name', options.name);
+    if (options?.currency) formData.append('currency', options.currency);
+    if (options?.generateReport) formData.append('generateReport', 'true');
+
+    const res = await fetch(`${API_BASE_URL}/datasets/upload-file`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: formData
+    });
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      throw new Error(error.error?.message || 'CSV upload failed');
+    }
+    return res.json();
+  },
+
+  getDatasetSchema: async (datasetId: string, sampleLimit = 15) => {
+    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/schema?sampleLimit=${sampleLimit}`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      throw new Error(error.error?.message || 'Failed to load schema');
+    }
+    return res.json();
+  },
+
+  updateDatasetSchema: async (datasetId: string, overrides: Record<string, EditableColumnDataType>) => {
+    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/schema`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders()
+      },
+      body: JSON.stringify({ overrides })
+    });
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      throw new Error(error.error?.message || 'Failed to update schema');
+    }
+    return res.json();
+  },
+
+  createFormula: async (datasetId: string, data: { name: string; expression: string; description?: string }) => {
+    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/formulas`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(data)
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error?.message || 'Invalid formula');
+    return body;
+  },
+
+  updateFormula: async (datasetId: string, formulaId: string, data: { name: string; expression: string; description?: string }) => {
+    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/formulas/${formulaId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(data)
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error?.message || 'Failed to update formula');
+    return body;
+  },
+
+  deleteFormula: async (datasetId: string, formulaId: string) => {
+    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/formulas/${formulaId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error?.message || 'Failed to delete formula');
+    return body;
+  },
+
+  previewFormulas: async (datasetId: string, formulas?: FormulaMetric[], sampleLimit = 5) => {
+    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/formulas/preview`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify({ formulas, sampleLimit })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg =
+        (body.issues as Array<{ message: string }> | undefined)?.map((i) => i.message).join('; ') ||
+        body.error?.message ||
+        'Preview failed';
+      throw new Error(msg);
+    }
+    return body;
+  },
+
+  createDataset: async (name: string, currency: string, csvData: string, columnMapping?: Record<string, string>, sourceFileName?: string) => {
     const res = await fetch(`${API_BASE_URL}/datasets/create`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         ...getAuthHeaders()
       },
-      body: JSON.stringify({ name, currency, csvData, columnMapping })
+      body: JSON.stringify({ name, currency, csvData, columnMapping, sourceFileName })
     });
     if (!res.ok) {
       const error = await res.json();
@@ -126,7 +368,7 @@ export const api = {
     return res.json();
   },
 
-  createReport: async (data: { reportType: string; fromDate: string; toDate: string; datasetId: string }, idempotencyKey?: string) => {
+  createReport: async (data: { reportType: string; fromDate?: string; toDate?: string; datasetId: string; templateId?: string; layoutConfig?: ReportLayoutConfig; config?: ReportConfig }, idempotencyKey?: string) => {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       ...getAuthHeaders()
@@ -226,10 +468,7 @@ export const api = {
     return res.json();
   },
 
-  getDownloadUrl: (id: string) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
-    return `${API_BASE_URL}/reports/${id}/download${token ? `?token=${encodeURIComponent(token)}` : ''}`;
-  },
+  getDownloadUrl: (id: string) => `${API_BASE_URL}/reports/${id}/download`,
 
   downloadReport: async (id: string, fileName?: string) => {
     const res = await fetch(`${API_BASE_URL}/reports/${id}/download`, {
@@ -248,5 +487,78 @@ export const api = {
     a.click();
     window.URL.revokeObjectURL(url);
     document.body.removeChild(a);
+  },
+
+  // --- Custom Report Builder APIs ---
+  getTemplates: async (): Promise<ReportTemplate[]> => {
+    const res = await fetch(`${API_BASE_URL}/templates`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load templates');
+    return res.json();
+  },
+
+  createTemplate: async (data: { name: string; description?: string; layoutConfig: ReportLayoutConfig; isDefault?: boolean }): Promise<ReportTemplate> => {
+    const res = await fetch(`${API_BASE_URL}/templates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(data)
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error?.message || 'Failed to save template');
+    return body;
+  },
+
+  deleteTemplate: async (id: string) => {
+    const res = await fetch(`${API_BASE_URL}/templates/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) throw new Error('Failed to delete template');
+    return res.json();
+  },
+
+  getLogos: async (): Promise<BrandLogoAsset[]> => {
+    const res = await fetch(`${API_BASE_URL}/branding/logos`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to load logos');
+    return res.json();
+  },
+
+  uploadLogo: async (file: File): Promise<BrandLogoAsset> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${API_BASE_URL}/branding/logo`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: formData
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error?.message || 'Failed to upload logo');
+    return body;
+  },
+
+  deleteLogo: async (id: string) => {
+    const res = await fetch(`${API_BASE_URL}/branding/logo/${id}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) throw new Error('Failed to delete logo');
+    return res.json();
+  },
+
+  fetchLogoBlobUrl: async (id: string): Promise<string | null> => {
+    const res = await fetch(`${API_BASE_URL}/branding/logo/${id}`, { headers: getAuthHeaders() });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return window.URL.createObjectURL(blob);
+  },
+
+  getBuilderPreview: async (datasetId: string, templateId?: string): Promise<ReportAnalyticsData> => {
+    const params = new URLSearchParams({ datasetId });
+    if (templateId) params.append('templateId', templateId);
+    const res = await fetch(`${API_BASE_URL}/reports/preview?${params.toString()}`, {
+      headers: getAuthHeaders()
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error?.message || 'Failed to load builder preview');
+    return body;
   }
 };

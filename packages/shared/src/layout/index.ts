@@ -1,0 +1,209 @@
+import { z } from 'zod';
+
+export const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
+
+export const REPORT_WIDGET_TYPES = [
+  'kpi_summary',
+  'revenue_trend_chart',
+  'category_bar_chart',
+  'status_donut_chart',
+  'top_orders_table',
+  'executive_notes',
+] as const;
+
+export type ReportWidgetType = (typeof REPORT_WIDGET_TYPES)[number];
+
+export const THEME_PRESET_NAMES = [
+  'executive_slate',
+  'editorial_noir',
+  'minimal_ivory',
+  'corporate_cobalt',
+] as const;
+
+export type ThemePresetName = (typeof THEME_PRESET_NAMES)[number];
+
+export const FONT_FAMILIES = ['Helvetica', 'Times-Roman', 'Courier'] as const;
+export type ReportFontFamily = (typeof FONT_FAMILIES)[number];
+
+export const ReportWidgetSchema = z.object({
+  id: z.string().min(1).max(64),
+  type: z.enum(REPORT_WIDGET_TYPES),
+  title: z.string().trim().min(1).max(80),
+  colSpan: z.union([z.literal(1), z.literal(2)]).default(2),
+  visible: z.boolean().default(true),
+  config: z
+    .object({
+      limit: z.number().int().min(1).max(50).optional(),
+      text: z.string().max(2000).optional(),
+      chartStyle: z.enum(['line', 'area']).optional(),
+    })
+    .optional(),
+});
+
+export type ReportWidgetConfig = z.infer<typeof ReportWidgetSchema>;
+
+export const ReportThemeSchema = z.object({
+  preset: z.enum(THEME_PRESET_NAMES),
+  primaryColor: z.string().regex(HEX_COLOR_REGEX, 'primaryColor must be a 6-digit hex color (e.g. #2563EB)'),
+  accentColor: z.string().regex(HEX_COLOR_REGEX, 'accentColor must be a 6-digit hex color (e.g. #0F172A)'),
+  fontFamily: z.enum(FONT_FAMILIES),
+  showPageNumbers: z.boolean().default(true),
+});
+
+export type ReportThemeConfig = z.infer<typeof ReportThemeSchema>;
+
+export const ReportBrandingSchema = z.object({
+  companyName: z.string().trim().min(1).max(100),
+  logoAssetId: z.string().uuid().nullable().optional(),
+  footerText: z.string().max(160).optional(),
+});
+
+export type ReportBrandingConfig = z.infer<typeof ReportBrandingSchema>;
+
+export const ReportLayoutConfigSchema = z.object({
+  widgets: z.array(ReportWidgetSchema).min(1).max(20),
+  theme: ReportThemeSchema,
+  branding: ReportBrandingSchema,
+});
+
+export type ReportLayoutConfig = z.infer<typeof ReportLayoutConfigSchema>;
+
+export const THEME_PRESETS: Record<
+  ThemePresetName,
+  { label: string; description: string; theme: ReportThemeConfig }
+> = {
+  executive_slate: {
+    label: 'Executive Slate',
+    description: 'Deep slate authority with cool steel blue highlights',
+    theme: {
+      preset: 'executive_slate',
+      primaryColor: '#1E293B',
+      accentColor: '#3B82F6',
+      fontFamily: 'Helvetica',
+      showPageNumbers: true,
+    },
+  },
+  editorial_noir: {
+    label: 'Editorial Noir',
+    description: 'High-contrast charcoal with warm amber accents and serif headings',
+    theme: {
+      preset: 'editorial_noir',
+      primaryColor: '#18181B',
+      accentColor: '#D97706',
+      fontFamily: 'Times-Roman',
+      showPageNumbers: true,
+    },
+  },
+  minimal_ivory: {
+    label: 'Minimal Ivory',
+    description: 'Crisp monochrome typography with restrained emerald accents',
+    theme: {
+      preset: 'minimal_ivory',
+      primaryColor: '#374151',
+      accentColor: '#059669',
+      fontFamily: 'Helvetica',
+      showPageNumbers: true,
+    },
+  },
+  corporate_cobalt: {
+    label: 'Corporate Cobalt',
+    description: 'Classic cobalt blue with crisp violet-slate secondary tones',
+    theme: {
+      preset: 'corporate_cobalt',
+      primaryColor: '#1D4ED8',
+      accentColor: '#0EA5E9',
+      fontFamily: 'Helvetica',
+      showPageNumbers: true,
+    },
+  },
+};
+
+export const DEFAULT_REPORT_LAYOUT_CONFIG: ReportLayoutConfig = {
+  widgets: [
+    {
+      id: 'w-kpi',
+      type: 'kpi_summary',
+      title: 'Key Performance Indicators',
+      colSpan: 2,
+      visible: true,
+    },
+    {
+      id: 'w-trend',
+      type: 'revenue_trend_chart',
+      title: 'Revenue Trend',
+      colSpan: 2,
+      visible: true,
+      config: { chartStyle: 'area' },
+    },
+    {
+      id: 'w-category',
+      type: 'category_bar_chart',
+      title: 'Revenue by Customer',
+      colSpan: 1,
+      visible: true,
+    },
+    {
+      id: 'w-status',
+      type: 'status_donut_chart',
+      title: 'Orders by Status',
+      colSpan: 1,
+      visible: true,
+    },
+    {
+      id: 'w-top-orders',
+      type: 'top_orders_table',
+      title: 'Top Orders',
+      colSpan: 2,
+      visible: true,
+      config: { limit: 10 },
+    },
+    {
+      id: 'w-notes',
+      type: 'executive_notes',
+      title: 'Executive Summary',
+      colSpan: 2,
+      visible: true,
+      config: {
+        text: 'This report summarizes key performance trends and order activity for the selected dataset.',
+      },
+    },
+  ],
+  theme: { ...THEME_PRESETS.executive_slate.theme },
+  branding: {
+    companyName: 'ReportFlow',
+    logoAssetId: null,
+    footerText: 'Generated by ReportFlow',
+  },
+};
+
+export interface ReportAnalyticsData {
+  datasetId: string;
+  datasetName: string;
+  currency: string;
+  dateRange: string;
+  kpis: {
+    totalRevenue: number;
+    totalOrders: number;
+    avgOrderValue: number;
+    completedOrders: number;
+    completionRate: number; // 0..100
+  };
+  revenueByDate: Array<{ date: string; orders: number; revenue: number }>;
+  revenueByCategory: Array<{ category: string; orders: number; revenue: number }>;
+  ordersByStatus: Array<{ status: string; count: number; amount: number; percent: number }>;
+  topOrders: Array<{ id: string; customerName: string; amount: number; status: string; createdAt: string }>;
+}
+
+export const CreateTemplateSchema = z.object({
+  name: z.string().trim().min(1, 'Template name is required').max(100),
+  description: z.string().trim().max(300).optional(),
+  layoutConfig: ReportLayoutConfigSchema,
+  isDefault: z.boolean().optional(),
+});
+
+export const UpdateTemplateSchema = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  description: z.string().trim().max(300).optional(),
+  layoutConfig: ReportLayoutConfigSchema.optional(),
+  isDefault: z.boolean().optional(),
+});

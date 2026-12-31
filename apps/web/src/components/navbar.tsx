@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { FileText, LayoutDashboard, History, LogOut, X } from "lucide-react";
+import { FileText, LayoutDashboard, History, LogOut, X, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 
@@ -59,6 +59,17 @@ export function Navbar() {
                 >
                   <History className="h-4 w-4" />
                   <span>Reports History</span>
+                </Link>
+                <Link
+                  href="/builder"
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all duration-200 ${
+                    pathname.startsWith("/builder")
+                      ? "text-white bg-white/10 font-semibold shadow-sm border border-white/10"
+                      : "text-zinc-400 hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                  <span>Report Builder</span>
                 </Link>
               </nav>
             )}

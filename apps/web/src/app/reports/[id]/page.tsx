@@ -7,7 +7,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FileDown, RefreshCw, AlertCircle, ArrowLeft, Loader2, Clock, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
-import { API_BASE_URL } from "@/lib/api";
 
 export default function ReportDetails({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -22,9 +21,9 @@ export default function ReportDetails({ params }: { params: Promise<{ id: string
     try {
       setDownloading(true);
       await api.downloadReport(id, `report_${report?.reportType || 'download'}_${id}.pdf`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Download failed:', err);
-      window.location.href = api.getDownloadUrl(id);
+      setError(err instanceof Error ? err.message : 'Download failed');
     } finally {
       setDownloading(false);
     }
@@ -35,37 +34,59 @@ export default function ReportDetails({ params }: { params: Promise<{ id: string
       const data = await api.getReport(id);
       setReport(data);
       setError(null);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      setError(err.message || 'Failed to fetch report details');
+      setError(err instanceof Error ? err.message : 'Failed to fetch report details');
     } finally {
       setLoading(false);
     }
   };
 
+  const reportStatus = report?.status;
   useEffect(() => {
-    fetchReport();
-    
-    // Poll every 1 second while not completed or failed
-    const interval = setInterval(() => {
-      if (report && (report.status === 'COMPLETED' || report.status === 'FAILED')) {
-        clearInterval(interval);
-      } else {
-        fetchReport();
+    let active = true;
+    const load = async () => {
+      try {
+        const data = await api.getReport(id);
+        if (active) {
+          setReport(data);
+          setError(null);
+        }
+      } catch (err: unknown) {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Failed to fetch report details');
+        }
+      } finally {
+        if (active) setLoading(false);
       }
+    };
+
+    void load();
+
+    if (reportStatus === 'COMPLETED' || reportStatus === 'FAILED') {
+      return () => {
+        active = false;
+      };
+    }
+
+    const interval = setInterval(() => {
+      void load();
     }, 1000);
 
-    return () => clearInterval(interval);
-  }, [id, report?.status]);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [id, reportStatus]);
 
   const handleRetry = async () => {
     try {
       setRetrying(true);
       await api.retryReport(id);
       await fetchReport();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Retry failed:', err);
-      setError(err.message || 'Failed to retry job');
+      setError(err instanceof Error ? err.message : 'Failed to retry job');
     } finally {
       setRetrying(false);
     }
@@ -142,7 +163,7 @@ export default function ReportDetails({ params }: { params: Promise<{ id: string
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>{report.reportType.replace('_', ' ')}</CardTitle>
+            <CardTitle>{report.reportType.replace(/_/g, ' ')}</CardTitle>
             <Badge variant={getStatusColor(report.status)} className="flex items-center gap-1">
               {getStatusIcon(report.status)}
               {report.status}
@@ -182,6 +203,24 @@ export default function ReportDetails({ params }: { params: Promise<{ id: string
                 <p className="font-medium text-white">{new Date(report.completedAt).toLocaleString()}</p>
               </div>
             )}
+            {typeof report.rowsProcessed === 'number' && (
+              <div>
+                <p className="text-muted-foreground">Rows Processed</p>
+                <p className="font-medium text-white">{report.rowsProcessed.toLocaleString()}</p>
+              </div>
+            )}
+            {typeof report.durationMs === 'number' && (
+              <div>
+                <p className="text-muted-foreground">Duration</p>
+                <p className="font-medium text-white">{(report.durationMs / 1000).toFixed(2)} s</p>
+              </div>
+            )}
+            {typeof report.peakHeapMB === 'number' && (
+              <div>
+                <p className="text-muted-foreground">Peak Heap</p>
+                <p className="font-medium text-white">{report.peakHeapMB.toFixed(1)} MB</p>
+              </div>
+            )}
           </div>
 
           {report.status === 'FAILED' && report.errorMessage && (
@@ -199,7 +238,11 @@ export default function ReportDetails({ params }: { params: Promise<{ id: string
               <Loader2 className="h-5 w-5 text-blue-500 mt-0.5 animate-spin" />
               <div>
                 <h4 className="text-sm font-semibold text-blue-400">Processing in Progress</h4>
-                <p className="text-sm text-blue-400/80 mt-1">Your report is being generated. This may take a few moments.</p>
+                <p className="text-sm text-blue-400/80 mt-1">
+                  {typeof report.rowsProcessed === 'number' && report.dataset?.rowCount
+                    ? `Streaming ${report.rowsProcessed.toLocaleString()} / ${report.dataset.rowCount.toLocaleString()} rows...`
+                    : 'Your report is being generated. This may take a few moments.'}
+                </p>
               </div>
             </div>
           )}

@@ -96,7 +96,7 @@ sequenceDiagram
 
 - **Queue-based execution (BullMQ + Redis)**: API routes only validate payloads and push job IDs into Redis. Workers process jobs independently, reporting progress milestones (`10%` &rarr; `60%` &rarr; `80%` &rarr; `100%`) so the UI can show live status.
 - **In-database aggregations**: Metrics like revenue, completed orders, and daily breakdowns run directly in SQLite via SQL queries, preventing memory spikes from loading thousands of rows into Node.js.
-- **Streaming PDF writes**: PDFKit streams generated pages directly to disk rather than buffering complete files in RAM.
+- **PDF generation**: PDFKit renders dynamic reports (with schema overview, statistical summaries, native vector charts, and preview tables) and writes artifacts atomically to disk via temp-file + rename so partial PDFs are never served.
 - **Defensive limits**: CSV uploads are capped at 10,000 rows to prevent heap exhaustion. Database inserts run in 100-row chunks inside transactions.
 - **Cleanup on failure**: If a report job fails mid-generation, any partially written file on disk is deleted automatically.
 - **Graceful shutdown**: Workers catch `SIGTERM` signals and finish active jobs before closing Redis connections.
@@ -143,9 +143,10 @@ cp .env.example .env
 
 Ensure `.env` contains:
 ```env
-DATABASE_URL="file:./report.db"
+DATABASE_URL="file:./packages/database/prisma/report.db"
 REDIS_URL="redis://127.0.0.1:6390"
 PORT=4000
+CORS_ORIGIN="http://localhost:3005"
 NEXT_PUBLIC_API_URL="http://localhost:4000/api"
 JWT_SECRET="your-jwt-secret-key"
 ```
@@ -162,7 +163,7 @@ npm run db:seed
 npm run dev
 ```
 
-- **Frontend**: http://localhost:3000
+- **Frontend**: http://localhost:3005
 - **API**: http://localhost:4000
 - **Worker**: Runs in the background and listens for queue jobs
 

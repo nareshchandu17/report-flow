@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main ]
 
 jobs:
   build:
@@ -20,6 +20,12 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+
+    env:
+      DATABASE_URL: file:${{ github.workspace }}/packages/database/prisma/test.db
+      REDIS_URL: redis://127.0.0.1:6390
+      JWT_SECRET: ci-test-secret-do-not-use-in-prod
+      CORS_ORIGIN: http://localhost:3005
 
     steps:
       - name: Checkout code
@@ -38,24 +44,19 @@ jobs:
         run: npm run db:generate
         working-directory: ./packages/database
 
-      - name: Build packages
+      - name: Build packages and apps
         run: npm run build
+
+      - name: Lint web app
+        run: npm run lint --workspace=web
 
       - name: Run database migrations
         run: npm run db:migrate:deploy
         working-directory: ./packages/database
-        env:
-          DATABASE_URL: file:./test.db
 
       - name: Seed database
         run: npm run db:seed
         working-directory: ./packages/database
-        env:
-          DATABASE_URL: file:./test.db
 
       - name: Run tests
         run: npm test
-        env:
-          DATABASE_URL: file:./test.db
-          REDIS_URL: redis://localhost:6390
-          JWT_SECRET: test-secret
