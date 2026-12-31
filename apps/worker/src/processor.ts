@@ -34,7 +34,11 @@ const LOGOS_STORAGE_DIR = process.env.LOGOS_STORAGE_DIR
   ? path.resolve(process.env.LOGOS_STORAGE_DIR)
   : path.resolve(__dirname, '../../..', 'storage', 'logos');
 
-const storage = new LocalArtifactStorage();
+const REPORTS_STORAGE_DIR = process.env.REPORTS_STORAGE_DIR
+  ? path.resolve(process.env.REPORTS_STORAGE_DIR)
+  : path.resolve(__dirname, '../storage/reports');
+
+const storage = new LocalArtifactStorage(REPORTS_STORAGE_DIR);
 const DEFAULT_PREVIEW_LIMIT = Number(process.env.PDF_PREVIEW_LIMIT) || CSV_LIMITS.PREVIEW_ROWS;
 
 export default async function (job: Job) {
@@ -157,12 +161,10 @@ export default async function (job: Job) {
         await prisma.reportJob.update({ where: { id: jobId }, data: { progress: 75 } });
 
         const fileName = `report_${reportJob.reportType}_${jobId}.pdf`;
-        const targetPath = path.resolve(
-          process.cwd(),
-          'storage',
-          'reports',
-          `${jobId}_${fileName}`
-        );
+        const targetPath = path.resolve(REPORTS_STORAGE_DIR, `${jobId}_${fileName}`);
+        if (!targetPath.startsWith(REPORTS_STORAGE_DIR + path.sep)) {
+          throw new Error('Invalid report artifact output path');
+        }
 
         const renderRes = await renderPdfInThread({
           mode: 'branded',
@@ -171,22 +173,29 @@ export default async function (job: Job) {
         });
 
         await job.updateProgress(95);
-        const artifact = await prisma.reportArtifact.upsert({
-          where: { jobId },
-          update: {
-            fileName,
-            storagePath: renderRes.storagePath,
-            mimeType: 'application/pdf',
-            fileSize: renderRes.sizeBytes,
-          },
-          create: {
-            jobId,
-            fileName,
-            storagePath: renderRes.storagePath,
-            mimeType: 'application/pdf',
-            fileSize: renderRes.sizeBytes,
-          },
-        });
+        let artifact;
+        try {
+          artifact = await prisma.reportArtifact.upsert({
+            where: { jobId },
+            update: {
+              fileName,
+              storagePath: renderRes.storagePath,
+              mimeType: 'application/pdf',
+              fileSize: renderRes.sizeBytes,
+            },
+            create: {
+              jobId,
+              fileName,
+              storagePath: renderRes.storagePath,
+              mimeType: 'application/pdf',
+              fileSize: renderRes.sizeBytes,
+            },
+          });
+        } catch (dbErr) {
+          const fs = await import('fs/promises');
+          await fs.unlink(renderRes.storagePath).catch(() => {});
+          throw dbErr;
+        }
 
         const durationMs = Date.now() - startMs;
         const peakHeapMB = Number((Math.max(peakHeapBytes, process.memoryUsage().heapUsed) / (1024 * 1024)).toFixed(2));

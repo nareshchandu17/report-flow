@@ -23,7 +23,11 @@ Generating PDF reports synchronously inside an HTTP request blocks the Node.js e
 
 ReportFlow offloads report generation to background workers using a Redis-backed BullMQ queue (`:6390`). The Express API (`:4000`) validates requests and returns `202 Accepted` immediately, while background workers handle indexed cursor-based streaming aggregation, AST-based formula evaluation, and `worker_threads` PDF rendering written atomically to disk.
 
-![ReportFlow Architecture](./architecture.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./architecture-dark.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="./architecture-light.png">
+  <img alt="ReportFlow Architecture" src="./architecture.png">
+</picture>
 
 ---
 

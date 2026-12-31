@@ -13,6 +13,17 @@ import brandingRoutes from './routes/branding';
 validateEnvOrExit();
 
 const app = express();
+const trustProxyRaw = process.env.TRUST_PROXY;
+app.set(
+  'trust proxy',
+  trustProxyRaw === undefined
+    ? 1
+    : trustProxyRaw === 'false'
+    ? false
+    : /^\d+$/.test(trustProxyRaw)
+    ? Number(trustProxyRaw)
+    : trustProxyRaw
+);
 
 // Security headers
 app.use((_req, res, next) => {
@@ -26,9 +37,17 @@ app.use((_req, res, next) => {
   next();
 });
 
-// Lightweight in-memory fixed-window rate limiter
+// Lightweight in-memory fixed-window rate limiter with expired-entry eviction
 function createRateLimiter(maxRequests: number, windowMs: number) {
   const hits = new Map<string, { count: number; resetAt: number }>();
+  const cleanupTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of hits) {
+      if (now > entry.resetAt) hits.delete(key);
+    }
+  }, windowMs);
+  cleanupTimer.unref();
+
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const key = req.ip || 'unknown';
     const now = Date.now();
@@ -130,6 +149,12 @@ const server = app.listen(env.PORT, () => {
 
 const shutdown = async (signal: string) => {
   console.log(JSON.stringify({ level: 'info', event: 'api_shutdown_start', signal }));
+  const forceTimer = setTimeout(() => {
+    console.error(JSON.stringify({ level: 'error', event: 'api_shutdown_forced_timeout' }));
+    process.exit(1);
+  }, 10_000);
+  forceTimer.unref();
+
   server.close(async () => {
     await reportQueue.close().catch(() => {});
     await prisma.$disconnect().catch(() => {});

@@ -70,9 +70,13 @@ export function renderPdfInThread(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (code !== 0) {
-        reject(new Error(`PDF render worker exited unexpectedly with code ${code}`));
-      }
+      reject(
+        new Error(
+          code !== 0
+            ? `PDF render worker exited unexpectedly with code ${code}`
+            : 'PDF render worker exited without sending a result'
+        )
+      );
     });
   });
 }

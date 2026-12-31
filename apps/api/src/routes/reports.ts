@@ -377,9 +377,18 @@ router.get('/', async (req: Request, res: Response) => {
 
     if (fromDate || toDate) {
       where.createdAt = {};
-      if (fromDate) where.createdAt.gte = new Date(fromDate as string);
+      if (fromDate) {
+        const from = new Date(fromDate as string);
+        if (isNaN(from.getTime())) {
+          return res.status(400).json({ error: { code: 'INVALID_DATE', message: 'Invalid fromDate query parameter' } });
+        }
+        where.createdAt.gte = from;
+      }
       if (toDate) {
         const to = new Date(toDate as string);
+        if (isNaN(to.getTime())) {
+          return res.status(400).json({ error: { code: 'INVALID_DATE', message: 'Invalid toDate query parameter' } });
+        }
         to.setHours(23, 59, 59, 999);
         where.createdAt.lte = to;
       }
@@ -441,12 +450,16 @@ router.delete('/:id', async (req: Request, res: Response) => {
       return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this report' } });
     }
 
-    // Delete artifact file from disk if present
+    // Delete artifact file from disk if present and confined to REPORTS_STORAGE_DIR
     if (report.artifact && report.artifact.storagePath) {
       try {
-        const fs = await import('fs/promises');
-        await fs.unlink(report.artifact.storagePath).catch(() => {});
-      } catch (err) {
+        const reportsRoot = path.resolve(env.REPORTS_STORAGE_DIR);
+        const resolvedPath = path.resolve(report.artifact.storagePath);
+        if (resolvedPath.startsWith(reportsRoot + path.sep)) {
+          const fs = await import('fs/promises');
+          await fs.unlink(resolvedPath).catch(() => {});
+        }
+      } catch {
         // Ignore file delete errors
       }
     }
@@ -533,7 +546,11 @@ router.post('/:id/retry', async (req: Request, res: Response) => {
       }
     });
 
-    await reportQueue.add('generate-report', { jobId: report.id });
+    await reportQueue.add(
+      'generate-report',
+      { jobId: report.id },
+      { jobId: `${report.id}-retry-${report.attempts + 1}` }
+    );
 
     res.json({ jobId: report.id, status: JOB_STATUS.QUEUED });
   } catch (error) {

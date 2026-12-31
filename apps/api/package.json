@@ -18,7 +18,8 @@
     "papaparse": "^5.7.0",
     "pino": "^8.19.0",
     "pino-http": "^9.0.0",
-    "shared": "*"
+    "shared": "*",
+    "zod": "^3.22.4"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
