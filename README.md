@@ -45,16 +45,20 @@ ReportFlow offloads report generation to background workers using a Redis-backed
 
 ## Performance Benchmarks
 
-### 10,000-Row Cursor Streaming + `worker_threads` PDF (`npm run benchmark:10k`)
+### End-to-End Comparison: 5,000 vs. 10,000 Records
 
-| Metric | Result | Notes |
+| Metric | 5,000 Records (Baseline) | 10,000 Records (Cursor Stream + `worker_threads`) |
 |---|---|---|
-| **Rows Processed** | **10,000 rows** | Exact parity with SQLite `COUNT` and `SUM` (`$2,622,500.00`) |
-| **Streaming Aggregation Time** | **291 ms** | 500-row keyset cursor batches (`@@index([datasetId, id])`) |
-| **PDF Render Time** | **1,812 ms** | Isolated `worker_threads` + atomic disk write (`15.2 KB` PDF) |
-| **Total Duration** | **2,103 ms** | **4,756 rows/sec** end-to-end |
-| **Heap Growth** | **7.98 MB → 11.67 MB** | **+3.69 MB** peak heap delta across 10,000 rows |
-| **Peak RSS** | **102.18 MB** | Single Node.js process |
+| **Data Integrity** | **100% match** (0 dropped) | **100% match** (`$2,622,500.00`, `$0.00` diff) |
+| **API Enqueue (`POST /api/reports`)** | `13.39 ms – 30.71 ms` | `77.04 ms` (warm) / `266.45 ms` (cold) |
+| **Batched DB Ingestion** | `814 ms` (100-row batches) | `1,130 ms` (warm) / `4,105 ms` (cold, 500-row batches) |
+| **Background Worker Processing** | `216 ms – 223 ms` (SQL agg + PDF) | `655 ms` (warm, **15,267 rows/s**) / `2,430 ms` (cold, **4,115 rows/s**) |
+| **Cursor Stream Aggregation** | N/A (single SQL query) | `291 ms` (500-row keyset batches) |
+| **PDF Render Time** | In-process | `1,812 ms` (`worker_threads`, atomic write, `15.2 KB`) |
+| **Peak Heap Delta** | N/A | **+3.69 MB** (standalone) / **+8.80 MB** (full E2E) |
+| **End RSS Memory** | N/A | `102.18 MB` (standalone) / `128.80 MB` (full E2E) |
+| **Download Auth Matrix** | Unverified | Unauth `401` · Other user `403` · Owner `200` (`%PDF-`) |
+| **Progress Milestones** | `10% → 60% → 80% → 100%` | `16% → 22% → … → 70% → 75% → 95% → 100%` |
 
 ### 100,000-Row Dynamic CSV Pipeline (Schema + 4 Formulas + Analytics + Charts + PDF)
 

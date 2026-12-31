@@ -98,10 +98,6 @@ export default async function (job: Job) {
       }
     });
 
-    // 30% → Reading source data
-    await job.updateProgress(30);
-    await prisma.reportJob.update({ where: { id: jobId }, data: { progress: 30 } });
-
     let pdfBuffer: Buffer;
 
     // Custom Report Builder layoutSnapshot branch (branded multi-chart PDF)

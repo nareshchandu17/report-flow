@@ -1,4 +1,20 @@
 import path from 'path';
+import fs from 'fs';
+
+function findRepoRoot(startDir: string): string {
+  let dir = path.resolve(startDir);
+  for (let i = 0; i < 10; i++) {
+    if (fs.existsSync(path.join(dir, 'docker-compose.yml'))) {
+      return dir;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return path.resolve(startDir, '../../../..');
+}
+
+const REPO_ROOT = findRepoRoot(__dirname);
 
 export interface AppEnv {
   PORT: number;
@@ -40,13 +56,13 @@ export const env: AppEnv = {
   CORS_ORIGINS: parseOrigins(process.env.CORS_ORIGIN),
   REPORTS_STORAGE_DIR: process.env.REPORTS_STORAGE_DIR
     ? path.resolve(process.env.REPORTS_STORAGE_DIR)
-    : path.resolve(__dirname, '../../../../apps/worker/storage/reports'),
+    : path.join(REPO_ROOT, 'apps', 'worker', 'storage', 'reports'),
   UPLOAD_DIR: process.env.UPLOAD_DIR
     ? path.resolve(process.env.UPLOAD_DIR)
-    : path.resolve(__dirname, '../../../..', 'storage', 'uploads'),
+    : path.join(REPO_ROOT, 'storage', 'uploads'),
   LOGOS_STORAGE_DIR: process.env.LOGOS_STORAGE_DIR
     ? path.resolve(process.env.LOGOS_STORAGE_DIR)
-    : path.resolve(__dirname, '../../../..', 'storage', 'logos'),
+    : path.join(REPO_ROOT, 'storage', 'logos'),
   LOG_LEVEL: process.env.LOG_LEVEL || 'info',
 };
 
