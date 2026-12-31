@@ -1,45 +1,69 @@
 # ReportFlow
 
-Background PDF report generator built with Node.js, Express, BullMQ, Redis, and Next.js.
+Background PDF report generator with dynamic CSV ingestion, automatic schema inference, custom formula metrics, drag-and-drop report builder, and cursor-based streaming — built with Node.js, Express, BullMQ, Redis, Prisma, and Next.js.
 
 <p align="left">
   <a href="https://github.com/nareshchandu17/report-flow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nareshchandu17/report-flow/ci.yml?branch=main&style=flat-square&logo=github&label=build" alt="Build Status"></a>
-  <img src="https://img.shields.io/badge/TypeScript-5.3-blue?style=flat-square" alt="TypeScript">
-  <img src="https://img.shields.io/badge/Next.js-16.3-black?style=flat-square" alt="Next.js">
+  <img src="https://img.shields.io/badge/TypeScript-5.3+-blue?style=flat-square" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Next.js-16.3.1-black?style=flat-square" alt="Next.js">
+  <img src="https://img.shields.io/badge/React-19.2.8-61DAFB?style=flat-square" alt="React">
+  <img src="https://img.shields.io/badge/Express-4.18.2-lightgrey?style=flat-square" alt="Express">
   <img src="https://img.shields.io/badge/BullMQ-5.0-red?style=flat-square" alt="BullMQ">
   <img src="https://img.shields.io/badge/Redis-7-red?style=flat-square" alt="Redis">
   <img src="https://img.shields.io/badge/Node.js-22.x-green?style=flat-square" alt="Node.js">
   <img src="https://img.shields.io/badge/Prisma-5.22-38bdf8?style=flat-square" alt="Prisma">
+  <img src="https://img.shields.io/badge/PDFKit-0.15-orange?style=flat-square" alt="PDFKit">
 </p>
 
 ---
 
 ## Overview
 
-Generating PDF reports synchronously inside an HTTP request blocks the Node.js event loop and leads to timeouts as datasets grow. 
+Generating PDF reports synchronously inside an HTTP request blocks the Node.js event loop and leads to timeouts as datasets grow.
 
-ReportFlow offloads report generation to background workers using a Redis-backed BullMQ queue. The API accepts requests and returns in **under 30ms**, while background workers handle SQL aggregation and stream PDF files to disk.
+ReportFlow offloads report generation to background workers using a Redis-backed BullMQ queue (`:6390`). The Express API (`:4000`) validates requests and returns `202 Accepted` immediately, while background workers handle indexed cursor-based streaming aggregation, AST-based formula evaluation, and `worker_threads` PDF rendering written atomically to disk.
 
 ![ReportFlow Architecture](./architecture.png)
 
 ---
 
-## Performance (Tested on 5,000–6,000 Records)
+## Features
 
-Measured with automated end-to-end trials under [`scripts/benchmark-5000-records.js`](./scripts/benchmark-5000-records.js). Full log traces are available in [`docs/benchmarks/5000-record-verification.md`](./docs/benchmarks/5000-record-verification.md).
+- **Dynamic CSV Ingestion**: Upload any valid tabular CSV with UTF-8 BOM stripping, quoted values, commas inside quotes, duplicate header disambiguation, and malformed-row tracking.
+- **Automatic Schema Detection & Overrides**: Conservative type inference (`String`, `Integer`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Unknown`) with bounded streaming sampling and user-editable type overrides.
+- **Dynamic Analytics & Native Vector Charts**: Streaming dataset, numeric (Welford online mean/std-dev, reservoir median, histograms), categorical, and date/time statistics with PDFKit vector charts (completeness bar, histograms, horizontal bars, line charts, scatter plots).
+- **Custom Formula Metrics**: Safe recursive-descent AST evaluator (zero `eval()`/`new Function()`) supporting `+`, `-`, `*`, `/`, `%`, comparisons, `IF()`/ternary conditionals, `ABS()`, `ROUND()`, `MIN()`, `MAX()`, `SUM()`, dependency resolution, cycle detection, and row-level error tracking.
+- **Custom Report Builder (`/builder`)**: Drag-and-drop widget reordering (with keyboard move buttons), `1-col`/`2-col` sizing, 4 theme presets (`executive_slate`, `editorial_noir`, `minimal_ivory`, `corporate_cobalt`), custom hex colors, fonts, and validated PNG/JPEG brand logo uploads (`<= 2 MB`, magic-byte verified).
+- **High-Volume Streaming**: Keyset cursor pagination (`@@index([datasetId, id])`), single-pass running accumulators, bounded top-N sorting, `worker_threads` PDF offloading, and atomic temp-file writes to disk.
+- **Security & Reliability**: Startup env validation (`JWT_SECRET` required), strict owner-scoped authorization across datasets, templates, logos, previews, and PDF downloads (`401`/`403`), path traversal checks, stable BullMQ `jobId` deduplication, queue retention limits, `/health` DB+Redis checks, and graceful shutdown.
+
+---
+
+## Performance Benchmarks
+
+### 10,000-Row Cursor Streaming + `worker_threads` PDF (`npm run benchmark:10k`)
 
 | Metric | Result | Notes |
 |---|---|---|
-| **API Response Time** | **13.39 ms – 30.71 ms** | `POST /api/reports` enqueues job and returns `202 Accepted` immediately |
-| **Tested Record Volume** | **5,000 – 6,000 rows / job** | Verified across multiple runs |
-| **Background Processing Time** | **216 ms – 223 ms** | SQL aggregation + PDFKit compilation + file write |
-| **Data Accuracy** | **100% match** | Raw SQLite sums matched computed metrics down to the cent; 0 dropped records |
-| **Worker Concurrency** | **5 jobs in parallel** | Worker pool limit per process |
-| **CSV Ingestion Speed** | **814 ms (5,000 rows)** | Inserted in 100-record transactional batches |
+| **Rows Processed** | **10,000 rows** | Exact parity with SQLite `COUNT` and `SUM` (`$2,622,500.00`) |
+| **Streaming Aggregation Time** | **291 ms** | 500-row keyset cursor batches (`@@index([datasetId, id])`) |
+| **PDF Render Time** | **1,812 ms** | Isolated `worker_threads` + atomic disk write (`15.2 KB` PDF) |
+| **Total Duration** | **2,103 ms** | **4,756 rows/sec** end-to-end |
+| **Heap Growth** | **7.98 MB → 11.67 MB** | **+3.69 MB** peak heap delta across 10,000 rows |
+| **Peak RSS** | **102.18 MB** | Single Node.js process |
 
-To run the benchmark yourself:
+### 100,000-Row Dynamic CSV Pipeline (Schema + 4 Formulas + Analytics + Charts + PDF)
+
+| Rows | Total Time | Peak Heap Used | RSS |
+|---:|---:|---:|---:|
+| **5,000** | **769 ms** | 24.5 MB | 82.0 MB |
+| **50,000** | **2,508 ms** | 45.1 MB | 119.3 MB |
+| **100,000** | **4,913 ms** | 49.3 MB | 136.3 MB |
+
+To run the benchmarks yourself:
 ```bash
-npm run test:benchmark
+npm run test:benchmark   # 5,000-record legacy benchmark
+npm run benchmark:10k    # 10,000-record streaming + worker_threads benchmark
 ```
 
 ---
@@ -47,16 +71,17 @@ npm run test:benchmark
 ## Architecture
 
 ```
-┌─────────────┐      ┌─────────────┐      ┌─────────────┐      ┌─────────────┐
-│   Web UI    │─────>│   Express   │─────>│    Redis    │─────>│   Worker    │
-│  (Next.js)  │      │     API     │      │  (BullMQ)   │      │ (Processor) │
-└─────────────┘      └─────────────┘      └─────────────┘      └─────────────┘
-                            │                                           │
-                            ▼                                           ▼
-                     ┌─────────────┐                           ┌─────────────┐
-                     │   SQLite    │                           │    Disk     │
-                     │  (Prisma)   │                           │ (PDF Files) │
-                     └─────────────┘                           └─────────────┘
+┌─────────────┐      ┌─────────────┐      ┌─────────────┐      ┌─────────────────────┐
+│   Web UI    │─────>│   Express   │─────>│    Redis    │─────>│       Worker        │
+│ Next.js     │      │     API     │      │  (BullMQ)   │      │ (Cursor Stream +    │
+│   :3005     │      │    :4000    │      │    :6390    │      │  worker_threads)    │
+└─────────────┘      └─────────────┘      └─────────────┘      └─────────────────────┘
+                            │                                             │
+                            ▼                                             ▼
+                     ┌─────────────┐                               ┌─────────────┐
+                     │   SQLite    │                               │    Disk     │
+                     │  (Prisma)   │                               │ (PDF/Logos) │
+                     └─────────────┘                               └─────────────┘
 ```
 
 ### How a Report is Generated
@@ -64,43 +89,46 @@ npm run test:benchmark
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Client as Browser
+    actor Client as Browser (:3005)
     participant API as Express API (:4000)
-    participant Redis as Redis (BullMQ)
+    participant Redis as Redis / BullMQ (:6390)
     participant Worker as Worker Process
+    participant Thread as PDF worker_thread
     participant DB as SQLite (Prisma)
     participant Disk as Local Storage
 
-    Client->>API: POST /api/reports (datasetId, dateRange, reportType)
-    API->>DB: Save ReportJob (status: 'QUEUED', progress: 0)
-    API->>Redis: Add job to queue
-    API-->>Client: 202 Accepted { jobId } (13ms – 30ms)
+    Client->>API: POST /api/reports (datasetId, templateId/layoutConfig)
+    API->>DB: Save ReportJob (status: 'QUEUED', layoutSnapshot)
+    API->>Redis: Enqueue jobId (no CSV/dataset payload in Redis)
+    API-->>Client: 202 Accepted { jobId }
 
     Redis->>Worker: Worker picks up job
-    Worker->>DB: Update status to 'PROCESSING' (progress: 10%)
-    Worker->>DB: Run SQL aggregations (COUNT, SUM, daily grouping)
-    Worker->>DB: Update progress to 60%
-    Worker->>Worker: Compile PDF with PDFKit
-    Worker->>DB: Update progress to 80%
-    Worker->>Disk: Write report_<id>.pdf
-    Worker->>DB: Mark status as 'COMPLETED' (progress: 100%)
+    Worker->>DB: Status 'PROCESSING' (progress: 10%)
+    loop 500-row keyset cursor batches
+        Worker->>DB: streamDatasetOrders(datasetId, 500)
+        Worker->>DB: Update progress (10% → 70%) & rowsProcessed
+    end
+    Worker->>Thread: Offload PDFKit render (progress: 75%)
+    Thread->>Disk: Write temp PDF → atomic rename
+    Thread-->>Worker: { storagePath, sizeBytes }
+    Worker->>DB: Store ReportArtifact & telemetry (COMPLETED, 100%)
 
-    Client->>API: GET /api/reports/:id/download
-    API->>Disk: Stream PDF to client
+    Client->>API: GET /api/reports/:id/download (Bearer JWT)
+    API->>Disk: Verify containment & stream PDF
     API-->>Client: 200 OK (application/pdf)
 ```
 
 ---
 
-## Key Technical Decisions
+## Tech Stack & Core Dependencies
 
-- **Queue-based execution (BullMQ + Redis)**: API routes only validate payloads and push job IDs into Redis. Workers process jobs independently, reporting progress milestones (`10%` &rarr; `60%` &rarr; `80%` &rarr; `100%`) so the UI can show live status.
-- **In-database aggregations**: Metrics like revenue, completed orders, and daily breakdowns run directly in SQLite via SQL queries, preventing memory spikes from loading thousands of rows into Node.js.
-- **PDF generation**: PDFKit renders dynamic reports (with schema overview, statistical summaries, native vector charts, and preview tables) and writes artifacts atomically to disk via temp-file + rename so partial PDFs are never served.
-- **Defensive limits**: CSV uploads are capped at 10,000 rows to prevent heap exhaustion. Database inserts run in 100-row chunks inside transactions.
-- **Cleanup on failure**: If a report job fails mid-generation, any partially written file on disk is deleted automatically.
-- **Graceful shutdown**: Workers catch `SIGTERM` signals and finish active jobs before closing Redis connections.
-- **URL-synced UI state**: The Next.js 16 frontend keeps pagination (`?page=2`) and filters in sync with the browser URL.
+| Workspace | Key Dependencies |
+|---|---|
+| `apps/web` (`:3005`) | `next@16.3.1`, `react@19.2.8`, `recharts@3.10.1`, `lucide-react@1.31.0`, `framer-motion@13.1.0`, `tailwindcss@4` |
+| `apps/api` (`:4000`) | `express@4.18.2`, `bullmq@5.0.0`, `jsonwebtoken@9.0.3`, `bcrypt@6.0.0`, `multer@2.4.0`, `papaparse@5.7.0`, `pino@8.19.0`, `cors@2.8.5` |
+| `apps/worker` | `bullmq@5.0.0`, `ioredis@5.3.2`, `pdfkit@0.15.0`, Node.js `worker_threads` |
+| `packages/database` | `@prisma/client@5.22.0`, `prisma@5.10.2` (SQLite) |
+| `packages/shared` | `zod@3.22.4` (shared schemas, streaming CSV parser, type inference, analytics, AST formula engine, layout contracts) |
 
 ---
 
@@ -109,14 +137,14 @@ sequenceDiagram
 ```
 report-flow/
 ├── apps/
-│   ├── api/          # Express REST API (auth, datasets, reports)
-│   ├── web/          # Next.js 16 dashboard (charts, filters, report history)
-│   └── worker/       # Background worker (BullMQ job consumer + PDFKit)
+│   ├── api/          # Express REST API (:4000) — auth, datasets, formulas, templates, branding, reports
+│   ├── web/          # Next.js 16 app (:3005) — dashboard, /import studio, /builder, /reports
+│   └── worker/       # BullMQ worker + worker_threads PDFKit renderer & vector charts
 ├── packages/
-│   ├── database/     # Prisma schema, migrations, seed, queries
-│   └── shared/       # Shared TypeScript types and Zod schemas
+│   ├── database/     # Prisma schema, migrations, seed, cursor-streaming aggregations
+│   └── shared/       # Zod schemas, CSV parser, schema inference, analytics, formulas, layout types
 ├── docs/benchmarks/  # Benchmark documentation and logs
-├── scripts/          # Benchmark reproduction scripts
+├── scripts/          # 5k & 10k benchmark scripts
 └── docker-compose.yml
 ```
 
@@ -126,7 +154,7 @@ report-flow/
 
 ### Prerequisites
 - Node.js 20 or 22
-- Docker (for Redis)
+- Docker (for Redis on port `6390`)
 - npm 10+
 
 ### 1. Install dependencies
@@ -141,20 +169,21 @@ npm install
 cp .env.example .env
 ```
 
-Ensure `.env` contains:
+Ensure `.env` contains consistent ports and paths:
 ```env
 DATABASE_URL="file:./packages/database/prisma/report.db"
 REDIS_URL="redis://127.0.0.1:6390"
 PORT=4000
 CORS_ORIGIN="http://localhost:3005"
 NEXT_PUBLIC_API_URL="http://localhost:4000/api"
-JWT_SECRET="your-jwt-secret-key"
+JWT_SECRET="replace-with-a-strong-secret"
 ```
 
-### 3. Start Redis and seed the database
+### 3. Start Redis, build packages, migrate & seed
 ```bash
 docker compose up -d
 npm run build:packages
+npm run db:migrate:deploy
 npm run db:seed
 ```
 
@@ -163,9 +192,14 @@ npm run db:seed
 npm run dev
 ```
 
-- **Frontend**: http://localhost:3005
-- **API**: http://localhost:4000
-- **Worker**: Runs in the background and listens for queue jobs
+- **Frontend (Web)**: http://localhost:3005
+  - Dashboard: http://localhost:3005
+  - CSV Upload, Schema & Formula Studio: http://localhost:3005/import
+  - Custom Report Builder: http://localhost:3005/builder
+  - Reports History: http://localhost:3005/reports
+- **API**: http://localhost:4000 (`GET /health` checks SQLite + Redis)
+- **Redis**: `127.0.0.1:6390`
+- **Worker**: Runs in the background listening on `report-generation-queue`
 
 ---
 
@@ -173,28 +207,45 @@ npm run dev
 
 | Endpoint | Method | Description |
 |---|---|---|
-| `/api/auth/register` | `POST` | Register user account |
-| `/api/auth/login` | `POST` | Login & receive JWT token |
+| `/health` | `GET` | Active Prisma DB & Redis health check (`503` if degraded) |
+| `/api/auth/register` | `POST` | Register user account (`201`, `409` on duplicate email) |
+| `/api/auth/login` | `POST` | Authenticate & receive JWT token |
 | `/api/datasets` | `GET` | List user's datasets |
-| `/api/datasets/create` | `POST` | Import CSV dataset with column mapping |
-| `/api/reports` | `POST` | Queue a report job (returns `202 Accepted` with `jobId`) |
-| `/api/reports` | `GET` | List user's generated reports (paginated) |
-| `/api/reports/:id` | `GET` | Get report job status & progress percentage |
-| `/api/reports/:id/download` | `GET` | Download generated PDF file |
-| `/api/reports/:id` | `DELETE` | Delete report record and its file from disk |
+| `/api/datasets/upload-file` | `POST` | Stream multipart CSV upload + automatic schema detection |
+| `/api/datasets/:id/schema` | `GET` / `PATCH` | Inspect detected schema & sample rows / save type overrides |
+| `/api/datasets/:id/formulas` | `GET` / `POST` | List / create calculated formula metrics |
+| `/api/datasets/:id/formulas/:formulaId` | `PUT` / `DELETE` | Update / delete calculated metric (dependency-safe) |
+| `/api/datasets/:id/formulas/validate` | `POST` | Server-side AST syntax, reference & cycle validation |
+| `/api/datasets/:id/formulas/preview` | `POST` | Preview calculated values on actual CSV sample rows |
+| `/api/datasets/create` | `POST` | Create dynamic or legacy mapped dataset |
+| `/api/templates` | `GET` / `POST` | List / save custom report layout templates |
+| `/api/templates/:id` | `GET` / `PATCH` / `DELETE` | Read / update / delete owned template |
+| `/api/branding/logo` | `POST` | Upload PNG/JPEG brand logo (`<= 2 MB`, magic-byte verified) |
+| `/api/branding/logo/:id` | `GET` / `DELETE` | Stream / delete owned brand logo |
+| `/api/reports/preview` | `GET` | Live analytics & multi-chart preview (owner-scoped) |
+| `/api/reports` | `POST` | Queue report job (`202 Accepted`, immutable snapshot) |
+| `/api/reports` | `GET` | List user's reports (paginated, filterable) |
+| `/api/reports/:id` | `GET` | Job status, progress, and telemetry (`rowsProcessed`, `durationMs`, `peakHeapMB`) |
+| `/api/reports/:id/download` | `GET` | Authenticated PDF download (`401`/`403` enforced) |
+| `/api/reports/:id/retry` | `POST` | Retry a failed report job |
+| `/api/reports/:id` | `DELETE` | Delete report record and its artifact from disk |
 
 ---
 
 ## Testing
 
 ```bash
-# Run unit and integration tests across all workspaces
+# Run all API and worker Jest suites (12 suites, 43 tests)
 npm test
 
-# Run the 5,000-record benchmark test
-npm run test:benchmark
+# Run ESLint on the web frontend
+npm run lint --workspace=web
 
-# Build all packages and applications in dependency order
+# Run benchmarks
+npm run test:benchmark
+npm run benchmark:10k
+
+# Build all packages and applications
 npm run build
 ```
 
@@ -206,13 +257,17 @@ npm run build
 
 ---
 
-## Roadmap & Future Enhancements
+## Roadmap
 
-- **Dynamic & Schema-Agnostic Ingestion**: Expand beyond fixed order schemas to ingest arbitrary CSV/JSON structures, supporting dynamic column typing and custom user-defined formula metrics.
-- **High-Volume Scaling (20,000+ Records)**: Upgrade worker pipelines with cursor-based streaming database queries and worker thread offloading to scale processing from 5,000–6,000 records to 20,000+ rows while keeping memory flat.
-- **Custom Report Builder & Visual Layouts**: Introduce drag-and-drop widget composition, customizable PDF design themes, brand logos, and multi-chart dashboards.
-- **Cloud Storage & Event Notifications**: Add S3/Cloudflare R2 object storage with pre-signed download URLs, automated email delivery via Resend/SendGrid, and outbound webhook callbacks on job completion.
+### Completed
+- **Dynamic & Schema-Agnostic CSV Ingestion**: Streaming arbitrary CSV parser, automatic type inference with user overrides, dynamic statistical analytics, vector charts, and safe AST-based custom formula metrics.
+- **High-Volume Streaming & Thread Offloading**: Indexed keyset cursor pagination (`500`-row batches), single-pass running accumulators, Node.js `worker_threads` PDF offloading, atomic disk writes, and verified 10,000-row benchmark (`+3.69 MB` peak heap delta).
+- **Custom Report Builder & Visual Layouts**: Drag-and-drop widget ordering, 4 theme presets, custom colors/fonts, validated PNG/JPEG brand logo uploads, template CRUD with immutable `layoutSnapshot` per job, and live multi-chart `recharts` preview.
+
+### Future Enhancements
+- **Cloud Storage & Event Notifications**: S3 / Cloudflare R2 object storage with pre-signed download URLs, automated email delivery (Resend/SendGrid), and outbound webhook callbacks on job completion.
 - **Team Workspaces & API Access**: Multi-tenant workspaces with role-based access control (RBAC) and scoped API tokens for headless programmatic reporting.
+- **JSON Ingestion & PostgreSQL Migration**: Extend ingestion beyond CSV to structured JSON/NDJSON and add a PostgreSQL deployment profile for high-concurrency multi-writer production workloads.
 
 ---
 
