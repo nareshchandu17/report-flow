@@ -139,17 +139,17 @@ function Architecture() {
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
     if (!playing) return;
-    const timer = window.setInterval(() => {
-      setActive(current => {
-        if (current >= stages.length - 1) return current;
-        return current + 1;
-      });
+    const timer = window.setTimeout(() => {
+      if (active >= stages.length - 1) {
+        setPlaying(false);
+        return;
+      }
+      const next = active + 1;
+      setActive(next);
+      if (next === stages.length - 1) setPlaying(false);
     }, 1300);
-    return () => window.clearInterval(timer);
-  }, [playing]);
-  useEffect(() => {
-    if (active === stages.length - 1 && playing) setPlaying(false);
-  }, [active, playing]);
+    return () => window.clearTimeout(timer);
+  }, [playing, active]);
   const stage = stages[active];
   return <section id="architecture" className={`${styles.section} ${styles.archSection}`}>
     <Reveal className={styles.inner}>
