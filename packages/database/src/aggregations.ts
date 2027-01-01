@@ -33,25 +33,16 @@ export const generateSalesSummary = async (fromDate: Date, toDate: Date, dataset
   const completedOrders = completedResult._count._all || 0;
   const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
 
-  // Daily revenue aggregation
+  // Daily revenue aggregation (PostgreSQL)
   const dailyData = await prisma.$queryRaw<any[]>`
-    SELECT 
-      DATE(
-        CASE 
-          WHEN typeof("createdAt") = 'integer' THEN "createdAt" / 1000 
-          ELSE "createdAt" 
-        END,
-        CASE 
-          WHEN typeof("createdAt") = 'integer' THEN 'unixepoch' 
-          ELSE '+0 days' 
-        END
-      ) as "Date",
-      COUNT(*) as "Orders",
-      SUM(amount) as "Revenue"
+    SELECT
+      TO_CHAR(DATE_TRUNC('day', "createdAt"), 'YYYY-MM-DD') as "Date",
+      COUNT(*)::int as "Orders",
+      SUM(amount)::float8 as "Revenue"
     FROM "Order"
     WHERE "datasetId" = ${datasetId} AND "createdAt" >= ${fromDate} AND "createdAt" <= ${toDate}
-    GROUP BY "Date"
-    ORDER BY "Date" ASC
+    GROUP BY DATE_TRUNC('day', "createdAt")
+    ORDER BY DATE_TRUNC('day', "createdAt") ASC
   `;
 
   return {
@@ -105,10 +96,10 @@ export const generateOrderAnalytics = async (fromDate: Date, toDate: Date, datas
   });
 
   const statusData = await prisma.$queryRaw<any[]>`
-    SELECT 
-      status, 
-      COUNT(*) as "count", 
-      SUM(amount) as "amount"
+    SELECT
+      status,
+      COUNT(*)::int as "count",
+      SUM(amount)::float8 as "amount"
     FROM "Order"
     WHERE "datasetId" = ${datasetId} AND "createdAt" >= ${fromDate} AND "createdAt" <= ${toDate}
     GROUP BY status
@@ -194,41 +185,23 @@ export const generateReportAnalytics = async (
   const dailyRows = options?.fromDate && options?.toDate
     ? await prisma.$queryRaw<any[]>`
         SELECT
-          DATE(
-            CASE
-              WHEN typeof("createdAt") = 'integer' THEN "createdAt" / 1000
-              ELSE "createdAt"
-            END,
-            CASE
-              WHEN typeof("createdAt") = 'integer' THEN 'unixepoch'
-              ELSE '+0 days'
-            END
-          ) as "Date",
-          COUNT(*) as "Orders",
-          SUM(amount) as "Revenue"
+          TO_CHAR(DATE_TRUNC('day', "createdAt"), 'YYYY-MM-DD') as "Date",
+          COUNT(*)::int as "Orders",
+          SUM(amount)::float8 as "Revenue"
         FROM "Order"
         WHERE "datasetId" = ${datasetId} AND "createdAt" >= ${options.fromDate} AND "createdAt" <= ${options.toDate}
-        GROUP BY "Date"
-        ORDER BY "Date" ASC
+        GROUP BY DATE_TRUNC('day', "createdAt")
+        ORDER BY DATE_TRUNC('day', "createdAt") ASC
       `
     : await prisma.$queryRaw<any[]>`
         SELECT
-          DATE(
-            CASE
-              WHEN typeof("createdAt") = 'integer' THEN "createdAt" / 1000
-              ELSE "createdAt"
-            END,
-            CASE
-              WHEN typeof("createdAt") = 'integer' THEN 'unixepoch'
-              ELSE '+0 days'
-            END
-          ) as "Date",
-          COUNT(*) as "Orders",
-          SUM(amount) as "Revenue"
+          TO_CHAR(DATE_TRUNC('day', "createdAt"), 'YYYY-MM-DD') as "Date",
+          COUNT(*)::int as "Orders",
+          SUM(amount)::float8 as "Revenue"
         FROM "Order"
         WHERE "datasetId" = ${datasetId}
-        GROUP BY "Date"
-        ORDER BY "Date" ASC
+        GROUP BY DATE_TRUNC('day', "createdAt")
+        ORDER BY DATE_TRUNC('day', "createdAt") ASC
       `;
 
   const totalRevenue = Number(agg._sum.amount || 0);

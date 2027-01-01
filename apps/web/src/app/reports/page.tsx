@@ -85,12 +85,6 @@ function ReportsHistory() {
   }, []);
 
   const fetchReports = useCallback(async () => {
-    if (!localStorage.getItem("auth_token")) {
-      router.push("/login");
-      setLoading(false);
-      return;
-    }
-
     try {
       setLoading(true);
       setLoadError("");

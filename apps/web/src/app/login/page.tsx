@@ -32,12 +32,12 @@ export function LoginForm({ onSuccess, onClose }: LoginFormProps = {}) {
     setError(null);
 
     try {
-      const result = isLogin
-        ? await api.login(formData.email, formData.password)
-        : await api.register(formData.name, formData.email, formData.password);
+      if (isLogin) {
+        await api.login(formData.email, formData.password);
+      } else {
+        await api.register(formData.name, formData.email, formData.password);
+      }
 
-      localStorage.setItem('auth_token', result.token);
-      localStorage.setItem('user', JSON.stringify(result.user));
       if (onSuccess) {
         onSuccess();
       } else {
@@ -114,7 +114,7 @@ export function LoginForm({ onSuccess, onClose }: LoginFormProps = {}) {
                 value={formData.password}
                 onChange={e => setFormData({ ...formData, password: e.target.value })}
                 required
-                minLength={6}
+                minLength={8}
                 className="bg-zinc-800/50 border-zinc-700 text-white placeholder:text-zinc-500"
               />
             </div>

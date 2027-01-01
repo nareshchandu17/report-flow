@@ -1,7 +1,56 @@
+import fs from 'fs';
+import path from 'path';
 import { Worker, Queue } from 'bullmq';
 import { prisma } from 'database';
 import { QUEUE_NAME } from 'shared';
 import processor from './processor';
+
+function findRepoRoot(startDir: string): string {
+  let dir = path.resolve(startDir);
+  for (let i = 0; i < 10; i++) {
+    if (fs.existsSync(path.join(dir, 'docker-compose.yml'))) {
+      return dir;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return path.resolve(startDir, '../../..');
+}
+
+function loadRootEnvFile(): void {
+  const envPath = path.join(findRepoRoot(__dirname), '.env');
+  if (!fs.existsSync(envPath)) return;
+  const content = fs.readFileSync(envPath, 'utf8');
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eqIndex = line.indexOf('=');
+    if (eqIndex <= 0) continue;
+    const key = line.slice(0, eqIndex).trim();
+    if (!key || Object.prototype.hasOwnProperty.call(process.env, key)) continue;
+    let value = line.slice(eqIndex + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    process.env[key] = value;
+  }
+}
+
+loadRootEnvFile();
+
+if (process.env.NODE_ENV === 'production') {
+  const missing: string[] = [];
+  if (!process.env.DATABASE_URL?.trim()) missing.push('DATABASE_URL');
+  if (!process.env.REDIS_URL?.trim()) missing.push('REDIS_URL');
+  if (missing.length > 0) {
+    console.error(JSON.stringify({ level: 'fatal', event: 'env_validation_failed', missing }));
+    process.exit(1);
+  }
+}
 
 const REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6390';
 

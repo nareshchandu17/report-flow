@@ -18,6 +18,7 @@ import {
   resolveAndValidateFormulas,
 } from 'shared';
 import { authMiddleware } from '../middleware/auth';
+import { env } from '../config/env';
 import { reportQueue } from '../queue';
 import multer from 'multer';
 import path from 'path';
@@ -27,9 +28,7 @@ import { randomUUID } from 'crypto';
 const router = Router();
 router.use(authMiddleware);
 
-const UPLOAD_DIR = process.env.UPLOAD_DIR
-  ? path.resolve(process.env.UPLOAD_DIR)
-  : path.resolve(__dirname, '../../../..', 'storage', 'uploads');
+const UPLOAD_DIR = env.UPLOAD_DIR;
 
 function assertSafeUploadPath(filePath: string): string {
   const resolved = path.resolve(filePath);
@@ -105,8 +104,9 @@ function formatDataset(dataset: any) {
       columns = [];
     }
   }
+  const { storagePath: _storagePath, ...safeDataset } = dataset;
   return {
-    ...dataset,
+    ...safeDataset,
     columns,
     schema: parseStoredSchema(dataset.schemaJson),
     formulas: parseStoredFormulas(dataset.formulasJson),
@@ -224,7 +224,15 @@ router.post('/upload-file', (req: Request, res: Response, next) => {
       });
 
       // Pass only jobId reference through Redis with stable BullMQ jobId
-      await reportQueue.add('generate-report', { jobId: reportJob.id }, { jobId: reportJob.id });
+      try {
+        await reportQueue.add('generate-report', { jobId: reportJob.id }, { jobId: reportJob.id });
+      } catch (queueErr) {
+        await prisma.$transaction([
+          prisma.reportJob.deleteMany({ where: { id: reportJob.id } }),
+          prisma.dataset.deleteMany({ where: { id: dataset.id } }),
+        ]).catch(() => {});
+        throw queueErr;
+      }
       req.log.info({ jobId: reportJob.id, datasetId: dataset.id, rows: summary.totalRows }, 'CSV uploaded and report job queued');
       job = { id: reportJob.id, status: JOB_STATUS.QUEUED };
     }
@@ -307,7 +315,7 @@ router.get('/:id/schema', async (req: Request, res: Response) => {
         },
       });
     } else {
-      const previewSummary = await parseCsvFile(dataset.storagePath, {
+      const previewSummary = await parseCsvFile(safeSourcePath, {
         previewLimit: sampleLimit,
         maxRows: MAX_ROWS,
         maxColumns: CSV_LIMITS.MAX_COLUMNS,

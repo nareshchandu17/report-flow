@@ -29,14 +29,30 @@ import { generateBrandedPDF } from './pdf/branded-generator';
 import { renderPdfInThread } from './threads/render-runner';
 import { LocalArtifactStorage } from './storage/LocalArtifactStorage';
 import path from 'path';
+import fs from 'fs';
+
+function findRepoRoot(startDir: string): string {
+  let dir = path.resolve(startDir);
+  for (let i = 0; i < 10; i++) {
+    if (fs.existsSync(path.join(dir, 'docker-compose.yml'))) {
+      return dir;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return path.resolve(startDir, '../../..');
+}
+
+const REPO_ROOT = findRepoRoot(__dirname);
 
 const LOGOS_STORAGE_DIR = process.env.LOGOS_STORAGE_DIR
   ? path.resolve(process.env.LOGOS_STORAGE_DIR)
-  : path.resolve(__dirname, '../../..', 'storage', 'logos');
+  : path.join(REPO_ROOT, 'storage', 'logos');
 
 const REPORTS_STORAGE_DIR = process.env.REPORTS_STORAGE_DIR
   ? path.resolve(process.env.REPORTS_STORAGE_DIR)
-  : path.resolve(__dirname, '../storage/reports');
+  : path.join(REPO_ROOT, 'apps', 'worker', 'storage', 'reports');
 
 const storage = new LocalArtifactStorage(REPORTS_STORAGE_DIR);
 const DEFAULT_PREVIEW_LIMIT = Number(process.env.PDF_PREVIEW_LIMIT) || CSV_LIMITS.PREVIEW_ROWS;

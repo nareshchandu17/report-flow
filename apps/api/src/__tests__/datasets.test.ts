@@ -156,7 +156,7 @@ describe('Dataset API Tests (Dynamic CSV Ingestion)', () => {
         .expect(202);
 
       expect(response.body.dataset.schemaType).toBe(SCHEMA_TYPES.DYNAMIC);
-      expect(response.body.dataset.storagePath).toBeTruthy();
+      expect(response.body.dataset.storagePath).toBeUndefined();
       expect(response.body.dataset.sourceFileName).toBe('transactions.csv');
       expect(response.body.summary.headers).toEqual([
         'transaction_id',
@@ -168,7 +168,9 @@ describe('Dataset API Tests (Dynamic CSV Ingestion)', () => {
       expect(response.body.jobId).toBeTruthy();
       expect(response.body.status).toBe('QUEUED');
 
-      filesToCleanup.push(response.body.dataset.storagePath);
+      const stored = await prisma.dataset.findUnique({ where: { id: response.body.dataset.id } });
+      expect(stored?.storagePath).toBeTruthy();
+      if (stored?.storagePath) filesToCleanup.push(stored.storagePath);
     });
   });
 
@@ -186,11 +188,13 @@ describe('Dataset API Tests (Dynamic CSV Ingestion)', () => {
         .expect(200);
 
       expect(response.body.dataset.schemaType).toBe(SCHEMA_TYPES.DYNAMIC);
-      expect(response.body.dataset.storagePath).toBeTruthy();
+      expect(response.body.dataset.storagePath).toBeUndefined();
       expect(response.body.columns).toEqual(['name', 'age', 'city']);
       expect(response.body.importedCount).toBe(2);
 
-      filesToCleanup.push(response.body.dataset.storagePath);
+      const stored = await prisma.dataset.findUnique({ where: { id: response.body.dataset.id } });
+      expect(stored?.storagePath).toBeTruthy();
+      if (stored?.storagePath) filesToCleanup.push(stored.storagePath);
     });
 
     it('should still support legacy order import when explicit columnMapping is provided', async () => {

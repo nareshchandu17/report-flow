@@ -29,8 +29,8 @@ async function main() {
     console.log(`⚠️  Database already has ${existingDatasets} datasets.`);
     console.log('⚠️  Skipping seed data generation to avoid data loss.');
     console.log('💡 To re-seed, manually delete datasets first:');
-    console.log('   - Run: DELETE FROM "Dataset"; in your SQLite client, or');
-    console.log('   - Delete the report.db file and run migrations again');
+    console.log('   - Run: TRUNCATE TABLE "Dataset" CASCADE; in PostgreSQL, or reset the dev database');
+    console.log('   - Re-run: npm run db:seed');
     console.log('✅ Seed skipped successfully (data preserved).');
     return;
   }

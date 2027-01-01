@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from 'database';
 import jwt from 'jsonwebtoken';
+import { createHash } from 'crypto';
 import { getJwtSecret } from '../config/env';
 
 declare global {
@@ -16,7 +17,11 @@ declare global {
   }
 }
 
-function extractToken(req: Request): { token?: string; invalidCookie?: boolean } {
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export function extractToken(req: Request): { token?: string; invalidCookie?: boolean } {
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const bearer = authHeader.substring(7).trim();
@@ -59,6 +64,12 @@ export const authMiddleware = async (req: Request, res: Response, next: NextFunc
 
     try {
       const decoded = jwt.verify(token, secret) as { userId: string };
+      const tokenHash = hashToken(token);
+      const revoked = await prisma.revokedToken.findUnique({ where: { tokenHash } });
+      if (revoked) {
+        return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Session has been revoked' } });
+      }
+
       const user = await prisma.user.findUnique({
         where: { id: decoded.userId },
         select: { id: true, name: true, email: true, createdAt: true },

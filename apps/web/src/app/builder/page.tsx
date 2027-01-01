@@ -190,12 +190,6 @@ export default function ReportBuilderPage() {
   const widgetCounterRef = useRef(0);
 
   useEffect(() => {
-    const token = localStorage.getItem("auth_token");
-    if (!token) {
-      router.push("/login");
-      return;
-    }
-
     Promise.all([api.getDatasets(), api.getTemplates()])
       .then(([ds, tpls]) => {
         setDatasets(ds);

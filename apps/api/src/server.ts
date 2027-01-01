@@ -37,32 +37,28 @@ app.use((_req, res, next) => {
   next();
 });
 
-// Lightweight in-memory fixed-window rate limiter with expired-entry eviction
-function createRateLimiter(maxRequests: number, windowMs: number) {
-  const hits = new Map<string, { count: number; resetAt: number }>();
-  const cleanupTimer = setInterval(() => {
-    const now = Date.now();
-    for (const [key, entry] of hits) {
-      if (now > entry.resetAt) hits.delete(key);
+// Redis-backed distributed fixed-window rate limiter (INCR + PEXPIRE)
+function createRateLimiter(bucket: string, maxRequests: number, windowMs: number) {
+  return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const ip = req.ip || 'unknown';
+    const key = `rl:${bucket}:${ip}`;
+    try {
+      const client = (await reportQueue.client) as any;
+      const count = Number(await client.incr(key));
+      if (count === 1) {
+        await client.pexpire(key, windowMs);
+      }
+      if (count > maxRequests) {
+        return res.status(429).json({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests. Please try again later.' },
+        });
+      }
+      next();
+    } catch (err) {
+      // Fail-open on transient Redis hiccup without leaking memory
+      req.log?.warn({ err, bucket }, 'Rate limiter Redis unavailable; allowing request');
+      next();
     }
-  }, windowMs);
-  cleanupTimer.unref();
-
-  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const key = req.ip || 'unknown';
-    const now = Date.now();
-    const entry = hits.get(key);
-    if (!entry || now > entry.resetAt) {
-      hits.set(key, { count: 1, resetAt: now + windowMs });
-      return next();
-    }
-    entry.count++;
-    if (entry.count > maxRequests) {
-      return res.status(429).json({
-        error: { code: 'RATE_LIMITED', message: 'Too many requests. Please try again later.' },
-      });
-    }
-    next();
   };
 }
 
@@ -81,13 +77,16 @@ app.use(
   })
 );
 
-app.use('/api/auth/login', createRateLimiter(20, 60_000));
-app.use('/api/auth/register', createRateLimiter(10, 60_000));
+app.use('/api/auth/login', createRateLimiter('auth_login', 20, 60_000));
+app.use('/api/auth/register', createRateLimiter('auth_register', 10, 60_000));
 app.use('/api/auth', authRoutes);
-app.use('/api/datasets/upload-file', createRateLimiter(20, 60_000));
+app.use('/api/datasets/upload-file', createRateLimiter('csv_upload', 20, 60_000));
 app.use('/api/datasets', datasetRoutes);
 app.use('/api/templates', templateRoutes);
+app.post('/api/branding/logo', createRateLimiter('logo_upload', 20, 60_000));
 app.use('/api/branding', brandingRoutes);
+app.get('/api/reports/preview', createRateLimiter('report_preview', 60, 60_000));
+app.post('/api/reports', createRateLimiter('report_create', 30, 60_000));
 app.use('/api/reports', reportRoutes);
 
 app.get('/health', async (_req, res) => {

@@ -42,15 +42,26 @@ loadRootEnvFile();
 
 export interface AppEnv {
   PORT: number;
+  NODE_ENV: string;
   JWT_SECRET: string;
   DATABASE_URL: string;
   REDIS_URL: string;
   CORS_ORIGINS: string[];
+  COOKIE_SAME_SITE: 'lax' | 'strict' | 'none';
+  COOKIE_SECURE: boolean;
   REPORTS_STORAGE_DIR: string;
   UPLOAD_DIR: string;
   LOGOS_STORAGE_DIR: string;
   LOG_LEVEL: string;
 }
+
+function parseSameSite(raw: string | undefined, isProd: boolean): 'lax' | 'strict' | 'none' {
+  const val = (raw || '').trim().toLowerCase();
+  if (val === 'strict' || val === 'none' || val === 'lax') return val;
+  return isProd ? 'none' : 'lax';
+}
+
+const isProd = process.env.NODE_ENV === 'production';
 
 function parseOrigins(raw: string | undefined): string[] {
   if (!raw || !raw.trim()) {
@@ -67,17 +78,23 @@ export function getJwtSecret(): string {
   if (!secret || !secret.trim()) {
     throw new Error('Missing required environment variable: JWT_SECRET');
   }
+  if (process.env.NODE_ENV === 'production' && secret.length < 32) {
+    throw new Error('JWT_SECRET must be at least 32 characters in production');
+  }
   return secret;
 }
 
 export const env: AppEnv = {
   PORT: Number(process.env.PORT) || 4000,
+  NODE_ENV: process.env.NODE_ENV || 'development',
   get JWT_SECRET() {
     return getJwtSecret();
   },
-  DATABASE_URL: process.env.DATABASE_URL || 'file:./report.db',
+  DATABASE_URL: process.env.DATABASE_URL || '',
   REDIS_URL: process.env.REDIS_URL || 'redis://127.0.0.1:6390',
   CORS_ORIGINS: parseOrigins(process.env.CORS_ORIGIN),
+  COOKIE_SAME_SITE: parseSameSite(process.env.COOKIE_SAME_SITE, isProd),
+  COOKIE_SECURE: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : isProd,
   REPORTS_STORAGE_DIR: process.env.REPORTS_STORAGE_DIR
     ? path.resolve(process.env.REPORTS_STORAGE_DIR)
     : path.join(REPO_ROOT, 'apps', 'worker', 'storage', 'reports'),
@@ -94,6 +111,24 @@ export function validateEnvOrExit(): void {
   const missing: string[] = [];
   if (!process.env.JWT_SECRET || !process.env.JWT_SECRET.trim()) {
     missing.push('JWT_SECRET');
+  }
+  if (process.env.NODE_ENV === 'production') {
+    if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.trim()) {
+      missing.push('DATABASE_URL');
+    }
+    if (!process.env.REDIS_URL || !process.env.REDIS_URL.trim()) {
+      missing.push('REDIS_URL');
+    }
+    if (process.env.JWT_SECRET && process.env.JWT_SECRET.length < 32) {
+      console.error(
+        JSON.stringify({
+          level: 'fatal',
+          event: 'env_validation_failed',
+          message: 'JWT_SECRET must be at least 32 characters in production',
+        })
+      );
+      process.exit(1);
+    }
   }
   if (missing.length > 0) {
     console.error(

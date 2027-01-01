@@ -12,24 +12,6 @@ function isProtectedPath(pathname: string): boolean {
   return PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
-function hasValidToken(): boolean {
-  if (typeof window === "undefined") return false;
-  const token = localStorage.getItem("auth_token");
-  if (!token) return false;
-  const parts = token.split(".");
-  if (parts.length !== 3) return false;
-  try {
-    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(atob(base64)) as { exp?: number };
-    if (typeof payload.exp === "number" && payload.exp * 1000 <= Date.now()) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -45,13 +27,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       queueMicrotask(() => setAuthStatus("authorized"));
       return;
     }
-    if (hasValidToken()) {
-      queueMicrotask(() => setAuthStatus("authorized"));
-    } else {
-      api.logout();
-      queueMicrotask(() => setAuthStatus("unauthorized"));
-      router.replace("/");
-    }
+    let active = true;
+    api.getSessionUser().then((user) => {
+      if (!active) return;
+      if (user) {
+        setAuthStatus("authorized");
+      } else {
+        setAuthStatus("unauthorized");
+        router.replace("/");
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [isProtected, pathname, router]);
 
   if (isLanding) return <>{children}</>;

@@ -72,10 +72,6 @@ export default function Dashboard() {
   const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
-    if (!localStorage.getItem("auth_token")) {
-      router.replace("/login");
-      return;
-    }
     let active = true;
     api.getDatasets().then(items => {
       if (!active) return;

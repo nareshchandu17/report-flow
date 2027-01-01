@@ -3,9 +3,31 @@ import { prisma } from 'database';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
-import { getJwtSecret } from '../config/env';
+import { env, getJwtSecret } from '../config/env';
+import { authMiddleware, extractToken, hashToken } from '../middleware/auth';
 
 const router = Router();
+const AUTH_COOKIE_NAME = 'auth_token';
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+function setAuthCookie(res: Response, token: string): void {
+  res.cookie(AUTH_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: env.COOKIE_SECURE,
+    sameSite: env.COOKIE_SAME_SITE,
+    path: '/',
+    maxAge: SEVEN_DAYS_MS,
+  });
+}
+
+function clearAuthCookie(res: Response): void {
+  res.clearCookie(AUTH_COOKIE_NAME, {
+    httpOnly: true,
+    secure: env.COOKIE_SECURE,
+    sameSite: env.COOKIE_SAME_SITE,
+    path: '/',
+  });
+}
 
 const RegisterSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(100),
@@ -48,6 +70,7 @@ router.post('/register', async (req: Request, res: Response) => {
     });
 
     const token = jwt.sign({ userId: user.id }, getJwtSecret(), { expiresIn: '7d' });
+    setAuthCookie(res, token);
 
     res.status(201).json({ token, user });
   } catch (error: any) {
@@ -91,6 +114,7 @@ router.post('/login', async (req: Request, res: Response) => {
     }
 
     const token = jwt.sign({ userId: user.id }, getJwtSecret(), { expiresIn: '7d' });
+    setAuthCookie(res, token);
 
     res.json({
       token,
@@ -104,6 +128,46 @@ router.post('/login', async (req: Request, res: Response) => {
     req.log?.error(error);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred' } });
   }
+});
+
+// POST /api/auth/logout — revoke token in PostgreSQL and clear HttpOnly cookie
+router.post('/logout', async (req: Request, res: Response) => {
+  try {
+    const { token } = extractToken(req);
+    if (token) {
+      let userId: string | undefined;
+      let expiresAt = new Date(Date.now() + SEVEN_DAYS_MS);
+      try {
+        const decoded = jwt.verify(token, getJwtSecret()) as { userId?: string; exp?: number };
+        userId = decoded.userId;
+        if (typeof decoded.exp === 'number') {
+          expiresAt = new Date(decoded.exp * 1000);
+        }
+      } catch {
+        // Token may already be expired/invalid — still clear cookie
+      }
+
+      const tokenHash = hashToken(token);
+      await prisma.revokedToken
+        .upsert({
+          where: { tokenHash },
+          update: {},
+          create: { tokenHash, userId, expiresAt },
+        })
+        .catch(() => {});
+    }
+    clearAuthCookie(res);
+    res.json({ success: true });
+  } catch (error) {
+    clearAuthCookie(res);
+    req.log?.error(error);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred' } });
+  }
+});
+
+// GET /api/auth/me — verify current HttpOnly cookie session
+router.get('/me', authMiddleware, (req: Request, res: Response) => {
+  res.json({ user: req.currentUser });
 });
 
 export default router;

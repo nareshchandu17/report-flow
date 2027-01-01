@@ -14,8 +14,8 @@ export function Navbar() {
 
   const isLoginPage = pathname === "/login";
 
-  const handleConfirmLogout = () => {
-    api.logout();
+  const handleConfirmLogout = async () => {
+    await api.logout();
     setShowLogoutModal(false);
     router.replace("/");
   };

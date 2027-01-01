@@ -117,14 +117,14 @@ async function runTrial(trialIndex, recordCount, reportType) {
   console.log(`    Dataset created in ${uploadLatency.toFixed(1)}ms. Dataset ID: ${datasetId}, Reported rowCount: ${datasetResult.importedCount}`);
 
   // 3. Authoritative DB count check
-  console.log(`[3] Verifying database records directly in SQLite...`);
+  console.log(`[3] Verifying database records directly in PostgreSQL...`);
   const dbOrdersCount = await prisma.order.count({ where: { datasetId } });
   const dbOrderSum = await prisma.order.aggregate({
     where: { datasetId },
     _sum: { amount: true }
   });
-  console.log(`    SQLite Record Count: ${dbOrdersCount} (Expected: ${recordCount})`);
-  console.log(`    SQLite Total Amount: ${dbOrderSum._sum.amount?.toFixed(2)} (Expected: ${datasetMeta.expectedSum.toFixed(2)})`);
+  console.log(`    PostgreSQL Record Count: ${dbOrdersCount} (Expected: ${recordCount})`);
+  console.log(`    PostgreSQL Total Amount: ${dbOrderSum._sum.amount?.toFixed(2)} (Expected: ${datasetMeta.expectedSum.toFixed(2)})`);
 
   if (dbOrdersCount !== recordCount) {
     throw new Error(`Record count mismatch! DB has ${dbOrdersCount}, expected ${recordCount}`);

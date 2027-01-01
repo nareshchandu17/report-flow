@@ -629,11 +629,18 @@ router.delete('/:id', async (req: Request, res: Response) => {
       return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this report' } });
     }
 
-    // Delete artifact file from disk if present and confined to REPORTS_STORAGE_DIR
-    if (report.artifact && report.artifact.storagePath) {
+    const artifactStoragePath = report.artifact?.storagePath;
+
+    await prisma.$transaction([
+      prisma.reportArtifact.deleteMany({ where: { jobId: id } }),
+      prisma.reportJob.delete({ where: { id } }),
+    ]);
+
+    // Delete artifact file from disk best-effort after DB transaction succeeds
+    if (artifactStoragePath) {
       try {
         const reportsRoot = path.resolve(env.REPORTS_STORAGE_DIR);
-        const resolvedPath = path.resolve(report.artifact.storagePath);
+        const resolvedPath = path.resolve(artifactStoragePath);
         if (resolvedPath.startsWith(reportsRoot + path.sep)) {
           const fs = await import('fs/promises');
           await fs.unlink(resolvedPath).catch(() => {});
@@ -642,9 +649,6 @@ router.delete('/:id', async (req: Request, res: Response) => {
         // Ignore file delete errors
       }
     }
-
-    await prisma.reportArtifact.deleteMany({ where: { jobId: id } });
-    await prisma.reportJob.delete({ where: { id } });
 
     res.json({ success: true, message: 'Report deleted successfully' });
   } catch (error) {

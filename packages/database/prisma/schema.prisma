@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -86,17 +87,18 @@ model ReportJob {
   completedAt    DateTime?
   updatedAt      DateTime  @updatedAt
 
-  user           User            @relation(fields: [userId], references: [id])
-  dataset        Dataset         @relation(fields: [datasetId], references: [id])
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dataset        Dataset         @relation(fields: [datasetId], references: [id], onDelete: Cascade)
   template       ReportTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   artifact       ReportArtifact? @relation(fields: [artifactId], references: [id])
 
   @@index([userId])
+  @@index([userId, createdAt])
   @@index([datasetId])
   @@index([templateId])
   @@index([status])
   @@index([createdAt])
-  @@index([idempotencyKey])
+  @@unique([userId, idempotencyKey])
 }
 
 model ReportTemplate {
@@ -140,4 +142,15 @@ model ReportArtifact {
   expiresAt   DateTime?
 
   job         ReportJob?
+}
+
+model RevokedToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  userId    String?
+  expiresAt DateTime
+  revokedAt DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([userId])
 }

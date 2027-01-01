@@ -105,12 +105,14 @@ export interface ReportConfig {
 }
 
 const getAuthHeaders = (): Record<string, string> => {
-  if (typeof window === 'undefined') return {};
-  const token = localStorage.getItem('auth_token');
-  if (token && !document.cookie.includes('auth_token=')) {
-    document.cookie = `auth_token=${encodeURIComponent(token)}; path=/; max-age=604800; SameSite=Lax`;
-  }
-  return token ? { 'Authorization': `Bearer ${token}` } : {};
+  return {};
+};
+
+const apiFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  return fetch(input, {
+    ...init,
+    credentials: 'include',
+  });
 };
 
 export type ReportWidgetType =
@@ -301,7 +303,7 @@ export type BuilderPreviewData = ReportAnalyticsData | DynamicBuilderAnalyticsDa
 
 export const api = {
   register: async (name: string, email: string, password: string) => {
-    const res = await fetch(`${API_BASE_URL}/auth/register`, {
+    const res = await apiFetch(`${API_BASE_URL}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, email, password })
@@ -314,7 +316,7 @@ export const api = {
   },
 
   login: async (email: string, password: string) => {
-    const res = await fetch(`${API_BASE_URL}/auth/login`, {
+    const res = await apiFetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password })
@@ -326,16 +328,27 @@ export const api = {
     return res.json();
   },
 
-  logout: () => {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('auth_token');
-      localStorage.removeItem('user');
-      document.cookie = 'auth_token=; path=/; max-age=0; SameSite=Lax';
+  logout: async () => {
+    try {
+      await apiFetch(`${API_BASE_URL}/auth/logout`, { method: 'POST' });
+    } catch {
+      // Ignore network errors while clearing session client-side
+    }
+  },
+
+  getSessionUser: async (): Promise<User | null> => {
+    try {
+      const res = await apiFetch(`${API_BASE_URL}/auth/me`);
+      if (!res.ok) return null;
+      const body = await res.json().catch(() => null);
+      return body?.user ?? null;
+    } catch {
+      return null;
     }
   },
 
   getDatasets: async (): Promise<Dataset[]> => {
-    const res = await fetch(`${API_BASE_URL}/datasets`, {
+    const res = await apiFetch(`${API_BASE_URL}/datasets`, {
       headers: getAuthHeaders()
     });
     if (!res.ok) {
@@ -349,7 +362,7 @@ export const api = {
   },
 
   uploadCSVPreview: async (csvData: string) => {
-    const res = await fetch(`${API_BASE_URL}/datasets/upload`, {
+    const res = await apiFetch(`${API_BASE_URL}/datasets/upload`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -371,7 +384,7 @@ export const api = {
     if (options?.currency) formData.append('currency', options.currency);
     if (options?.generateReport) formData.append('generateReport', 'true');
 
-    const res = await fetch(`${API_BASE_URL}/datasets/upload-file`, {
+    const res = await apiFetch(`${API_BASE_URL}/datasets/upload-file`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: formData
@@ -384,7 +397,7 @@ export const api = {
   },
 
   getDatasetSchema: async (datasetId: string, sampleLimit = 15) => {
-    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/schema?sampleLimit=${sampleLimit}`, {
+    const res = await apiFetch(`${API_BASE_URL}/datasets/${datasetId}/schema?sampleLimit=${sampleLimit}`, {
       headers: getAuthHeaders()
     });
     if (!res.ok) {
@@ -395,7 +408,7 @@ export const api = {
   },
 
   updateDatasetSchema: async (datasetId: string, overrides: Record<string, EditableColumnDataType>) => {
-    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/schema`, {
+    const res = await apiFetch(`${API_BASE_URL}/datasets/${datasetId}/schema`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -411,7 +424,7 @@ export const api = {
   },
 
   createFormula: async (datasetId: string, data: { name: string; expression: string; description?: string }) => {
-    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/formulas`, {
+    const res = await apiFetch(`${API_BASE_URL}/datasets/${datasetId}/formulas`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(data)
@@ -422,7 +435,7 @@ export const api = {
   },
 
   updateFormula: async (datasetId: string, formulaId: string, data: { name: string; expression: string; description?: string }) => {
-    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/formulas/${formulaId}`, {
+    const res = await apiFetch(`${API_BASE_URL}/datasets/${datasetId}/formulas/${formulaId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(data)
@@ -433,7 +446,7 @@ export const api = {
   },
 
   deleteFormula: async (datasetId: string, formulaId: string) => {
-    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/formulas/${formulaId}`, {
+    const res = await apiFetch(`${API_BASE_URL}/datasets/${datasetId}/formulas/${formulaId}`, {
       method: 'DELETE',
       headers: getAuthHeaders()
     });
@@ -443,7 +456,7 @@ export const api = {
   },
 
   previewFormulas: async (datasetId: string, formulas?: FormulaMetric[], sampleLimit = 5) => {
-    const res = await fetch(`${API_BASE_URL}/datasets/${datasetId}/formulas/preview`, {
+    const res = await apiFetch(`${API_BASE_URL}/datasets/${datasetId}/formulas/preview`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify({ formulas, sampleLimit })
@@ -460,7 +473,7 @@ export const api = {
   },
 
   createDataset: async (name: string, currency: string, csvData: string, columnMapping?: Record<string, string>, sourceFileName?: string) => {
-    const res = await fetch(`${API_BASE_URL}/datasets/create`, {
+    const res = await apiFetch(`${API_BASE_URL}/datasets/create`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -484,7 +497,7 @@ export const api = {
       headers['Idempotency-Key'] = idempotencyKey;
     }
 
-    const res = await fetch(`${API_BASE_URL}/reports`, {
+    const res = await apiFetch(`${API_BASE_URL}/reports`, {
       method: 'POST',
       headers,
       body: JSON.stringify(data)
@@ -521,7 +534,7 @@ export const api = {
       if (statusArg && statusArg !== 'ALL') params.append('status', statusArg);
     }
 
-    const res = await fetch(`${API_BASE_URL}/reports?${params.toString()}`, {
+    const res = await apiFetch(`${API_BASE_URL}/reports?${params.toString()}`, {
       headers: getAuthHeaders()
     });
     if (!res.ok) {
@@ -535,7 +548,7 @@ export const api = {
   },
 
   deleteReport: async (id: string) => {
-    const res = await fetch(`${API_BASE_URL}/reports/${id}`, {
+    const res = await apiFetch(`${API_BASE_URL}/reports/${id}`, {
       method: 'DELETE',
       headers: getAuthHeaders()
     });
@@ -547,7 +560,7 @@ export const api = {
   },
 
   getReport: async (id: string): Promise<ReportJob> => {
-    const res = await fetch(`${API_BASE_URL}/reports/${id}`, {
+    const res = await apiFetch(`${API_BASE_URL}/reports/${id}`, {
       headers: getAuthHeaders()
     });
     if (!res.ok) throw new Error('Failed to fetch report status');
@@ -555,7 +568,7 @@ export const api = {
   },
 
   retryReport: async (id: string) => {
-    const res = await fetch(`${API_BASE_URL}/reports/${id}/retry`, {
+    const res = await apiFetch(`${API_BASE_URL}/reports/${id}/retry`, {
       method: 'POST',
       headers: getAuthHeaders()
     });
@@ -565,7 +578,7 @@ export const api = {
 
   getReportPreview: async (type: string, fromDate: string, toDate: string, datasetId: string) => {
     const params = new URLSearchParams({ type, fromDate, toDate, datasetId });
-    const res = await fetch(`${API_BASE_URL}/reports/preview?${params.toString()}`, {
+    const res = await apiFetch(`${API_BASE_URL}/reports/preview?${params.toString()}`, {
       headers: getAuthHeaders()
     });
     if (!res.ok) {
@@ -578,7 +591,7 @@ export const api = {
   getDownloadUrl: (id: string) => `${API_BASE_URL}/reports/${id}/download`,
 
   downloadReport: async (id: string, fileName?: string) => {
-    const res = await fetch(`${API_BASE_URL}/reports/${id}/download`, {
+    const res = await apiFetch(`${API_BASE_URL}/reports/${id}/download`, {
       headers: getAuthHeaders()
     });
     if (!res.ok) {
@@ -598,13 +611,13 @@ export const api = {
 
   // --- Custom Report Builder APIs ---
   getTemplates: async (): Promise<ReportTemplate[]> => {
-    const res = await fetch(`${API_BASE_URL}/templates`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_BASE_URL}/templates`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to load templates');
     return res.json();
   },
 
   createTemplate: async (data: { name: string; description?: string; layoutConfig: ReportLayoutConfig; isDefault?: boolean }): Promise<ReportTemplate> => {
-    const res = await fetch(`${API_BASE_URL}/templates`, {
+    const res = await apiFetch(`${API_BASE_URL}/templates`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(data)
@@ -615,7 +628,7 @@ export const api = {
   },
 
   deleteTemplate: async (id: string) => {
-    const res = await fetch(`${API_BASE_URL}/templates/${id}`, {
+    const res = await apiFetch(`${API_BASE_URL}/templates/${id}`, {
       method: 'DELETE',
       headers: getAuthHeaders()
     });
@@ -624,7 +637,7 @@ export const api = {
   },
 
   getLogos: async (): Promise<BrandLogoAsset[]> => {
-    const res = await fetch(`${API_BASE_URL}/branding/logos`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_BASE_URL}/branding/logos`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to load logos');
     return res.json();
   },
@@ -632,7 +645,7 @@ export const api = {
   uploadLogo: async (file: File): Promise<BrandLogoAsset> => {
     const formData = new FormData();
     formData.append('file', file);
-    const res = await fetch(`${API_BASE_URL}/branding/logo`, {
+    const res = await apiFetch(`${API_BASE_URL}/branding/logo`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: formData
@@ -643,7 +656,7 @@ export const api = {
   },
 
   deleteLogo: async (id: string) => {
-    const res = await fetch(`${API_BASE_URL}/branding/logo/${id}`, {
+    const res = await apiFetch(`${API_BASE_URL}/branding/logo/${id}`, {
       method: 'DELETE',
       headers: getAuthHeaders()
     });
@@ -652,7 +665,7 @@ export const api = {
   },
 
   fetchLogoBlobUrl: async (id: string): Promise<string | null> => {
-    const res = await fetch(`${API_BASE_URL}/branding/logo/${id}`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_BASE_URL}/branding/logo/${id}`, { headers: getAuthHeaders() });
     if (!res.ok) return null;
     const blob = await res.blob();
     return window.URL.createObjectURL(blob);
@@ -665,7 +678,7 @@ export const api = {
       params.append('fromDate', range.fromDate);
       params.append('toDate', range.toDate);
     }
-    const res = await fetch(`${API_BASE_URL}/reports/preview?${params.toString()}`, {
+    const res = await apiFetch(`${API_BASE_URL}/reports/preview?${params.toString()}`, {
       headers: getAuthHeaders()
     });
     const body = await res.json().catch(() => ({}));
