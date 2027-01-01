@@ -2,11 +2,12 @@ import { parentPort, workerData } from 'worker_threads';
 import fs from 'fs/promises';
 import path from 'path';
 import { generatePDF, generateDynamicPDF, ReportData } from '../pdf/generator';
-import { generateBrandedPDF, BrandedPdfInput } from '../pdf/branded-generator';
+import { generateBrandedPDF, generateBrandedDynamicPDF, BrandedPdfInput, BrandedDynamicPdfInput } from '../pdf/branded-generator';
 import { DynamicReportData } from 'shared';
 
 export type RenderJobRequest =
   | { mode: 'branded'; targetPath: string; payload: BrandedPdfInput }
+  | { mode: 'branded_dynamic'; targetPath: string; payload: BrandedDynamicPdfInput }
   | { mode: 'dynamic'; targetPath: string; payload: DynamicReportData }
   | { mode: 'legacy'; targetPath: string; payload: ReportData }
   | { mode: 'throw_test'; targetPath: string; payload: { message?: string } };
@@ -50,6 +51,8 @@ async function run() {
     let pdfBuffer: Buffer;
     if (req.mode === 'branded') {
       pdfBuffer = await generateBrandedPDF(req.payload);
+    } else if (req.mode === 'branded_dynamic') {
+      pdfBuffer = await generateBrandedDynamicPDF(req.payload);
     } else if (req.mode === 'dynamic') {
       pdfBuffer = await generateDynamicPDF(req.payload);
     } else {

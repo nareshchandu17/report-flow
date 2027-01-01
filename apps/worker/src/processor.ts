@@ -477,6 +477,90 @@ export default async function (job: Job) {
         formulaSummary: compiledFormulas.length > 0 ? formulaSummary : undefined,
       };
 
+      // If a custom branded layout snapshot was attached, render via branded_dynamic worker thread
+      if (reportJob.layoutSnapshot) {
+        let parsedLayout: ReportLayoutConfig | null = null;
+        try {
+          const res = ReportLayoutConfigSchema.safeParse(JSON.parse(reportJob.layoutSnapshot));
+          if (res.success) parsedLayout = res.data;
+        } catch {
+          parsedLayout = null;
+        }
+
+        if (parsedLayout) {
+          const startMs = Date.now();
+          let logoPath: string | null = null;
+          if (parsedLayout.branding.logoAssetId) {
+            const asset = await prisma.brandAsset.findUnique({
+              where: { id: parsedLayout.branding.logoAssetId },
+            });
+            if (asset && asset.userId === reportJob.userId) {
+              const resolvedLogo = path.resolve(asset.storagePath);
+              if (resolvedLogo.startsWith(LOGOS_STORAGE_DIR + path.sep)) {
+                logoPath = resolvedLogo;
+              }
+            }
+          }
+
+          await job.updateProgress(75);
+          await prisma.reportJob.update({ where: { id: jobId }, data: { progress: 75 } });
+
+          const fileName = `report_${reportJob.reportType}_${jobId}.pdf`;
+          const targetPath = path.resolve(REPORTS_STORAGE_DIR, `${jobId}_${fileName}`);
+          if (!targetPath.startsWith(REPORTS_STORAGE_DIR + path.sep)) {
+            throw new Error('Invalid report artifact output path');
+          }
+
+          const renderRes = await renderPdfInThread({
+            mode: 'branded_dynamic',
+            targetPath,
+            payload: { data: dynamicReportData, layout: parsedLayout, logoPath },
+          });
+
+          await job.updateProgress(95);
+          let artifact;
+          try {
+            artifact = await prisma.reportArtifact.upsert({
+              where: { jobId },
+              update: {
+                fileName,
+                storagePath: renderRes.storagePath,
+                mimeType: 'application/pdf',
+                fileSize: renderRes.sizeBytes,
+              },
+              create: {
+                jobId,
+                fileName,
+                storagePath: renderRes.storagePath,
+                mimeType: 'application/pdf',
+                fileSize: renderRes.sizeBytes,
+              },
+            });
+          } catch (dbErr) {
+            const fs = await import('fs/promises');
+            await fs.unlink(renderRes.storagePath).catch(() => {});
+            throw dbErr;
+          }
+
+          const durationMs = Date.now() - startMs;
+          const peakHeapMB = Number((process.memoryUsage().heapUsed / (1024 * 1024)).toFixed(2));
+          await prisma.reportJob.update({
+            where: { id: jobId },
+            data: {
+              status: JOB_STATUS.COMPLETED,
+              progress: 100,
+              artifactId: artifact.id,
+              rowsProcessed: summary.totalRows,
+              durationMs,
+              peakHeapMB,
+              completedAt: new Date(),
+            },
+          });
+          await job.updateProgress(100);
+          return { status: 'success', rowsProcessed: summary.totalRows, durationMs, peakHeapMB };
+        }
+      }
+
       // 80% → PDF generated
       pdfBuffer = await generateDynamicPDF(dynamicReportData);
     } else if (reportJob.reportType === REPORT_TYPES.SALES_SUMMARY) {

@@ -100,6 +100,11 @@ export default function Dashboard() {
     let active = true;
     api.getBuilderPreview(datasetId, undefined, range).then(result => {
       if (!active) return;
+      if (result.mode === "dynamic") {
+        setData(null);
+        setError("Selected dataset is a dynamic CSV. Open it in Report Builder or CSV Import for schema-aware analytics.");
+        return;
+      }
       setData(result);
       setGroup(result.revenueByDate.length > 45 ? "month" : "day");
     }).catch(err => {

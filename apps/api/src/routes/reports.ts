@@ -2,15 +2,26 @@ import { Router, Request, Response } from 'express';
 import { prisma, generateSalesSummary, generateOrderAnalytics, generateReportAnalytics } from 'database';
 import {
   CreateReportSchema,
+  CSV_LIMITS,
+  CompiledFormula,
   DEFAULT_REPORT_LAYOUT_CONFIG,
+  DatasetAnalyticsAccumulator,
+  DatasetSchemaMetadata,
+  DynamicBuilderAnalyticsData,
+  FormulaEvaluationSummary,
+  FormulaMetricDefinition,
   PaginationSchema,
   JOB_STATUS,
   REPORT_TYPES,
   SCHEMA_TYPES,
-  DatasetSchemaMetadata,
-  FormulaMetricDefinition,
   ReportLayoutConfig,
   applyAndValidateSchemaOverrides,
+  buildChartSpecs,
+  buildDynamicWidgetsFromSchema,
+  createFormulaLookup,
+  evaluateFormulasForRow,
+  inferSchemaFromCsvFile,
+  parseCsvFile,
   resolveAndValidateFormulas,
 } from 'shared';
 import { reportQueue } from '../queue';
@@ -110,24 +121,10 @@ router.get('/preview', async (req: Request, res: Response) => {
       return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this dataset' } });
     }
 
-    if (dataset.userId !== userId) {
-      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this dataset' } });
-    }
-
-    // The multi-chart builder is backed by the legacy Order aggregation contract.
-    // Reject dynamic CSV datasets instead of returning empty or misleading previews.
-    if (dataset.schemaType === SCHEMA_TYPES.DYNAMIC && (templateId || !type)) {
-      return res.status(400).json({
-        error: {
-          code: 'UNSUPPORTED_DATASET_TYPE',
-          message: 'The branded report builder currently supports legacy Order datasets only. Use the CSV report workflow for dynamic datasets.',
-        },
-      });
-    }
-
     // Multi-chart builder preview mode (when templateId is provided OR type is omitted)
     if (templateId || !type) {
       let layoutConfig: ReportLayoutConfig = DEFAULT_REPORT_LAYOUT_CONFIG;
+      let hasExplicitTemplate = false;
       if (templateId && typeof templateId === 'string') {
         const template = await prisma.reportTemplate.findUnique({ where: { id: templateId } });
         if (!template) {
@@ -136,11 +133,165 @@ router.get('/preview', async (req: Request, res: Response) => {
         if (template.userId !== userId) {
           return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this template' } });
         }
+        hasExplicitTemplate = true;
         try {
           layoutConfig = JSON.parse(template.layoutConfig) as ReportLayoutConfig;
         } catch {
           layoutConfig = DEFAULT_REPORT_LAYOUT_CONFIG;
         }
+      }
+
+      // Dynamic CSV dataset preview mode (actual CSV rows + inferred schema + formulas)
+      if (dataset.schemaType === SCHEMA_TYPES.DYNAMIC) {
+        if (!dataset.storagePath) {
+          return res.status(404).json({
+            error: { code: 'FILE_NOT_FOUND', message: 'Source CSV file reference is missing for this dataset' },
+          });
+        }
+
+        const resolvedCsvPath = path.resolve(dataset.storagePath);
+        const uploadsRoot = path.resolve(env.UPLOAD_DIR);
+        if (!resolvedCsvPath.startsWith(uploadsRoot + path.sep)) {
+          req.log?.error({ datasetId }, 'Blocked preview CSV read outside upload directory');
+          return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Invalid dataset file path' } });
+        }
+
+        try {
+          await stat(resolvedCsvPath);
+        } catch {
+          return res.status(404).json({ error: { code: 'FILE_NOT_FOUND', message: 'Source CSV file is missing' } });
+        }
+
+        let schema: DatasetSchemaMetadata | null = null;
+        if (dataset.schemaJson) {
+          try {
+            schema = JSON.parse(dataset.schemaJson) as DatasetSchemaMetadata;
+          } catch {
+            schema = null;
+          }
+        }
+        if (!schema) {
+          const inferred = await inferSchemaFromCsvFile(resolvedCsvPath, {
+            previewLimit: 20,
+            sampleLimit: Number(process.env.SCHEMA_SAMPLE_LIMIT) || 5000,
+            maxRows: Number(process.env.MAX_CSV_ROWS) || CSV_LIMITS.MAX_ROWS,
+            maxColumns: CSV_LIMITS.MAX_COLUMNS,
+          });
+          schema = inferred.schema;
+        }
+
+        let rawFormulas: FormulaMetricDefinition[] = [];
+        if (dataset.formulasJson) {
+          try {
+            const parsedF = JSON.parse(dataset.formulasJson);
+            if (Array.isArray(parsedF)) rawFormulas = parsedF;
+          } catch {
+            rawFormulas = [];
+          }
+        }
+
+        let compiledFormulas: CompiledFormula[] = [];
+        let derivedSchemaColumns: DatasetSchemaMetadata['columns'] = [];
+        if (rawFormulas.length > 0) {
+          const formulaResolution = resolveAndValidateFormulas(schema.columns, rawFormulas);
+          if (formulaResolution.valid) {
+            compiledFormulas = formulaResolution.ordered;
+            derivedSchemaColumns = formulaResolution.derivedColumns;
+          }
+        }
+
+        const combinedSchema: DatasetSchemaMetadata = {
+          ...schema,
+          columns: [...schema.columns, ...derivedSchemaColumns],
+        };
+
+        const previewLimit = 20;
+        const previewRows: Record<string, string>[] = [];
+        const formulaSummary: FormulaEvaluationSummary = {
+          totalEvaluated: 0,
+          errorCount: 0,
+          errorsByMetric: {},
+          sampleErrors: [],
+        };
+
+        const analyticsAcc = new DatasetAnalyticsAccumulator(combinedSchema);
+        const preparedLookup =
+          compiledFormulas.length > 0 ? createFormulaLookup(schema.columns, compiledFormulas) : undefined;
+
+        const summary = await parseCsvFile(resolvedCsvPath, {
+          previewLimit,
+          maxRows: Number(process.env.MAX_CSV_ROWS) || CSV_LIMITS.MAX_ROWS,
+          maxColumns: CSV_LIMITS.MAX_COLUMNS,
+          onRow: (row, rowNumber, isValid) => {
+            let rowForAnalytics = row;
+            if (compiledFormulas.length > 0) {
+              const evalRes = evaluateFormulasForRow(
+                row,
+                rowNumber,
+                schema!.columns,
+                compiledFormulas,
+                preparedLookup
+              );
+              rowForAnalytics = evalRes.augmentedRow;
+              formulaSummary.totalEvaluated += compiledFormulas.length;
+              if (evalRes.errors.length > 0) {
+                formulaSummary.errorCount += evalRes.errors.length;
+                for (const err of evalRes.errors) {
+                  formulaSummary.errorsByMetric[err.metricId] =
+                    (formulaSummary.errorsByMetric[err.metricId] || 0) + 1;
+                  if (formulaSummary.sampleErrors.length < 20) {
+                    formulaSummary.sampleErrors.push(err);
+                  }
+                }
+              }
+            }
+
+            if (previewRows.length < previewLimit) {
+              previewRows.push(rowForAnalytics);
+            }
+            analyticsAcc.addRow(rowForAnalytics, isValid);
+          },
+        });
+
+        const analytics = analyticsAcc.buildAnalytics();
+        const charts = buildChartSpecs(analytics);
+        const formulas = compiledFormulas.map((c) => c.metric);
+        const suggestedWidgets = buildDynamicWidgetsFromSchema(combinedSchema, formulas);
+        const resolvedLayout: ReportLayoutConfig = hasExplicitTemplate
+          ? layoutConfig
+          : {
+              ...layoutConfig,
+              widgets: suggestedWidgets,
+            };
+
+        const payload: DynamicBuilderAnalyticsData = {
+          mode: 'dynamic',
+          datasetId: dataset.id,
+          datasetName: dataset.name,
+          sourceFileName: dataset.sourceFileName || `${dataset.name}.csv`,
+          currency: dataset.currency,
+          dateRange: `${summary.totalRows.toLocaleString()} rows • ${combinedSchema.columns.length} columns`,
+          schemaStatus: schema.status,
+          totalRows: summary.totalRows,
+          validRows: summary.validRows,
+          invalidRows: summary.invalidRows,
+          schema: combinedSchema,
+          analytics,
+          charts,
+          formulas,
+          formulaSummary: formulas.length > 0 ? formulaSummary : undefined,
+          previewHeaders: combinedSchema.columns.map((c) => c.headerKey),
+          previewOriginalHeaders: combinedSchema.columns.map((c) =>
+            c.isCalculated ? `${c.originalName} [calc]` : c.originalName
+          ),
+          previewRows,
+          suggestedWidgets,
+        };
+
+        return res.json({
+          ...payload,
+          layoutConfig: resolvedLayout,
+        });
       }
 
       const from = fromDate ? new Date(fromDate as string) : undefined;
@@ -160,6 +311,7 @@ router.get('/preview', async (req: Request, res: Response) => {
       });
 
       return res.json({
+        mode: 'legacy',
         ...analytics,
         layoutConfig,
       });
@@ -215,25 +367,13 @@ router.post('/', async (req: Request, res: Response) => {
       return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this dataset' } });
     }
 
-    if (!dataset || dataset.userId !== userId) {
-      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this dataset' } });
-    }
-
-    // Dynamic CSV reports use the CSV_REPORT processor. The branded layout branch
-    // still consumes legacy Order analytics, so reject incompatible combinations.
+    // Dynamic CSV datasets must use the CSV_REPORT processor (which supports both
+    // standard adaptive PDFs and branded custom layoutSnapshots).
     if (dataset.schemaType === SCHEMA_TYPES.DYNAMIC && reportType !== REPORT_TYPES.CSV_REPORT) {
       return res.status(400).json({
         error: {
           code: 'UNSUPPORTED_REPORT_TYPE',
           message: 'Dynamic CSV datasets must use the CSV_REPORT workflow.',
-        },
-      });
-    }
-    if (dataset.schemaType === SCHEMA_TYPES.DYNAMIC && (templateId || layoutConfig)) {
-      return res.status(400).json({
-        error: {
-          code: 'UNSUPPORTED_LAYOUT',
-          message: 'Branded custom layouts are not yet supported for dynamic CSV reports. Submit a CSV_REPORT without a template or layout.',
         },
       });
     }

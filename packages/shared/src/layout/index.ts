@@ -1,13 +1,26 @@
 import { z } from 'zod';
+import type { DatasetAnalytics } from '../analytics/engine';
+import type { ChartSpec } from '../analytics/charts';
+import type { DatasetSchemaMetadata } from '../schema/inference';
+import type { FormulaEvaluationSummary, FormulaMetricDefinition } from '../formulas/engine';
 
 export const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 
 export const REPORT_WIDGET_TYPES = [
+  // Legacy Order widgets
   'kpi_summary',
   'revenue_trend_chart',
   'category_bar_chart',
   'status_donut_chart',
   'top_orders_table',
+  // Dynamic CSV widgets
+  'dynamic_kpi_summary',
+  'dynamic_numeric_stats',
+  'dynamic_categorical_chart',
+  'dynamic_date_trend_chart',
+  'dynamic_formula_summary',
+  'dynamic_data_preview',
+  // Shared
   'executive_notes',
 ] as const;
 
@@ -35,7 +48,9 @@ export const ReportWidgetSchema = z.object({
     .object({
       limit: z.number().int().min(1).max(50).optional(),
       text: z.string().max(2000).optional(),
-      chartStyle: z.enum(['line', 'area']).optional(),
+      chartStyle: z.enum(['line', 'area', 'bar']).optional(),
+      columnId: z.string().min(1).max(128).optional(),
+      metricId: z.string().min(1).max(128).optional(),
     })
     .optional(),
 });
@@ -177,6 +192,7 @@ export const DEFAULT_REPORT_LAYOUT_CONFIG: ReportLayoutConfig = {
 };
 
 export interface ReportAnalyticsData {
+  mode?: 'legacy';
   datasetId: string;
   datasetName: string;
   currency: string;
@@ -192,6 +208,114 @@ export interface ReportAnalyticsData {
   revenueByCategory: Array<{ category: string; orders: number; revenue: number }>;
   ordersByStatus: Array<{ status: string; count: number; amount: number; percent: number }>;
   topOrders: Array<{ id: string; customerName: string; amount: number; status: string; createdAt: string }>;
+}
+
+export interface DynamicBuilderAnalyticsData {
+  mode: 'dynamic';
+  datasetId: string;
+  datasetName: string;
+  sourceFileName: string;
+  currency: string;
+  dateRange: string;
+  schemaStatus: string;
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  schema: DatasetSchemaMetadata;
+  analytics: DatasetAnalytics;
+  charts: ChartSpec[];
+  formulas: FormulaMetricDefinition[];
+  formulaSummary?: FormulaEvaluationSummary;
+  previewHeaders: string[];
+  previewOriginalHeaders: string[];
+  previewRows: Record<string, string>[];
+  suggestedWidgets: ReportWidgetConfig[];
+}
+
+export type BuilderPreviewData = ReportAnalyticsData | DynamicBuilderAnalyticsData;
+
+export function buildDynamicWidgetsFromSchema(
+  schema: DatasetSchemaMetadata,
+  formulas: FormulaMetricDefinition[] = []
+): ReportWidgetConfig[] {
+  const widgets: ReportWidgetConfig[] = [
+    {
+      id: 'dw-kpi',
+      type: 'dynamic_kpi_summary',
+      title: 'Dataset Overview',
+      colSpan: 2,
+      visible: true,
+    },
+  ];
+
+  if (formulas.length > 0) {
+    widgets.push({
+      id: 'dw-formulas',
+      type: 'dynamic_formula_summary',
+      title: 'Calculated Metrics',
+      colSpan: 2,
+      visible: true,
+    });
+  }
+
+  const dateCols = schema.columns.filter((c) => c.selectedType === 'Date' || c.selectedType === 'DateTime');
+  if (dateCols.length > 0) {
+    const col = dateCols[0];
+    widgets.push({
+      id: `dw-date-${col.id}`.slice(0, 64),
+      type: 'dynamic_date_trend_chart',
+      title: `${col.originalName} Trend`.slice(0, 80),
+      colSpan: 2,
+      visible: true,
+      config: { columnId: col.id, chartStyle: 'area' },
+    });
+  }
+
+  const numericCols = schema.columns.filter((c) => c.selectedType === 'Integer' || c.selectedType === 'Decimal');
+  numericCols.slice(0, 2).forEach((col, idx) => {
+    widgets.push({
+      id: `dw-num-${idx + 1}-${col.id}`.slice(0, 64),
+      type: 'dynamic_numeric_stats',
+      title: `${col.originalName}${col.isCalculated ? ' (calc)' : ''} Distribution`.slice(0, 80),
+      colSpan: numericCols.length === 1 ? 2 : 1,
+      visible: true,
+      config: { columnId: col.id, chartStyle: 'bar' },
+    });
+  });
+
+  const catCols = schema.columns.filter((c) => c.selectedType === 'String' || c.selectedType === 'Boolean');
+  catCols.slice(0, 2).forEach((col, idx) => {
+    widgets.push({
+      id: `dw-cat-${idx + 1}-${col.id}`.slice(0, 64),
+      type: 'dynamic_categorical_chart',
+      title: `${col.originalName} Breakdown`.slice(0, 80),
+      colSpan: catCols.length === 1 ? 2 : 1,
+      visible: true,
+      config: { columnId: col.id, chartStyle: 'bar' },
+    });
+  });
+
+  widgets.push({
+    id: 'dw-preview',
+    type: 'dynamic_data_preview',
+    title: 'Data Preview',
+    colSpan: 2,
+    visible: true,
+    config: { limit: 10 },
+  });
+
+  widgets.push({
+    id: 'dw-notes',
+    type: 'executive_notes',
+    title: 'Executive Summary',
+    colSpan: 2,
+    visible: true,
+    config: {
+      text: 'This report summarizes the uploaded CSV dataset, inferred column types, calculated metrics, and statistical distributions.',
+    },
+  });
+
+  return widgets;
 }
 
 export const CreateTemplateSchema = z.object({

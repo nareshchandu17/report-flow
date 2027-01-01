@@ -2,10 +2,13 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   api,
   ApiError,
+  BuilderPreviewData,
   Dataset,
+  DynamicBuilderAnalyticsData,
   ReportAnalyticsData,
   ReportFontFamily,
   ReportLayoutConfig,
@@ -72,8 +75,40 @@ const WIDGET_LABELS: Record<ReportWidgetType, string> = {
   category_bar_chart: "Category Bar Chart",
   status_donut_chart: "Status Donut Chart",
   top_orders_table: "Top Orders Table",
+  dynamic_kpi_summary: "Dataset Overview",
+  dynamic_numeric_stats: "Numeric Distribution",
+  dynamic_categorical_chart: "Categorical Breakdown",
+  dynamic_date_trend_chart: "Date Trend Chart",
+  dynamic_formula_summary: "Calculated Metrics",
+  dynamic_data_preview: "Data Preview Table",
   executive_notes: "Executive Notes",
 };
+
+const LEGACY_WIDGET_TYPES: ReportWidgetType[] = [
+  "kpi_summary",
+  "revenue_trend_chart",
+  "category_bar_chart",
+  "status_donut_chart",
+  "top_orders_table",
+  "executive_notes",
+];
+
+const DYNAMIC_WIDGET_TYPES: ReportWidgetType[] = [
+  "dynamic_kpi_summary",
+  "dynamic_numeric_stats",
+  "dynamic_categorical_chart",
+  "dynamic_date_trend_chart",
+  "dynamic_formula_summary",
+  "dynamic_data_preview",
+  "executive_notes",
+];
+
+function fmtNum(val: number | null | undefined, digits = 2) {
+  if (val === null || val === undefined || Number.isNaN(val)) return "—";
+  return Number.isInteger(val)
+    ? val.toLocaleString("en-US")
+    : val.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
 
 const DEFAULT_LAYOUT: ReportLayoutConfig = {
   widgets: [
@@ -130,15 +165,21 @@ export default function ReportBuilderPage() {
   const [selectedWidget, setSelectedWidget] = useState("w-kpi");
   const [focusPreview, setFocusPreview] = useState(false);
   const [datasets, setDatasets] = useState<Dataset[]>([]);
-  const [hasDynamicDatasets, setHasDynamicDatasets] = useState(false);
   const [selectedDatasetId, setSelectedDatasetId] = useState<string>("");
   const [templates, setTemplates] = useState<ReportTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [templateName, setTemplateName] = useState("My Custom Layout");
 
   const [layout, setLayout] = useState<ReportLayoutConfig>(DEFAULT_LAYOUT);
-  const [analytics, setAnalytics] = useState<ReportAnalyticsData | null>(null);
+  const [previewData, setPreviewData] = useState<BuilderPreviewData | null>(null);
   const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
+
+  const selectedDataset = datasets.find((d) => d.id === selectedDatasetId) || null;
+  const isDynamicDataset = selectedDataset?.schemaType === "DYNAMIC" || previewData?.mode === "dynamic";
+  const dynamicPreview: DynamicBuilderAnalyticsData | null =
+    previewData && previewData.mode === "dynamic" ? previewData : null;
+  const legacyAnalytics: ReportAnalyticsData | null =
+    previewData && previewData.mode !== "dynamic" ? previewData : null;
 
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
@@ -157,13 +198,8 @@ export default function ReportBuilderPage() {
 
     Promise.all([api.getDatasets(), api.getTemplates()])
       .then(([ds, tpls]) => {
-        // The branded builder currently renders the legacy Order analytics contract.
-        // Keep dynamic CSV datasets out of this workflow until schema-aware widgets
-        // and their PDF renderer are supported end-to-end.
-        const builderDatasets = ds.filter((dataset) => dataset.schemaType !== "DYNAMIC");
-        setDatasets(builderDatasets);
-        setHasDynamicDatasets(ds.some((dataset) => dataset.schemaType === "DYNAMIC"));
-        if (builderDatasets.length > 0) setSelectedDatasetId(builderDatasets[0].id);
+        setDatasets(ds);
+        if (ds.length > 0) setSelectedDatasetId(ds[0].id);
         setTemplates(tpls);
       })
       .catch((err) => {
@@ -177,10 +213,24 @@ export default function ReportBuilderPage() {
   useEffect(() => {
     if (!selectedDatasetId) return;
     let active = true;
+    queueMicrotask(() => {
+      if (active) setIsLoadingPreview(true);
+    });
     api
       .getBuilderPreview(selectedDatasetId)
       .then((data) => {
-        if (active) setAnalytics(data);
+        if (!active) return;
+        setPreviewData(data);
+        setStatusMsg(null);
+        if (data.mode === "dynamic") {
+          setLayout((prev) => ({ ...prev, widgets: data.suggestedWidgets }));
+          if (data.suggestedWidgets.length > 0) setSelectedWidget(data.suggestedWidgets[0].id);
+        } else {
+          setLayout((prev) => {
+            const hasLegacy = prev.widgets.some((w) => LEGACY_WIDGET_TYPES.includes(w.type) && w.type !== "executive_notes");
+            return hasLegacy ? prev : { ...prev, widgets: DEFAULT_LAYOUT.widgets };
+          });
+        }
       })
       .catch((err: unknown) => {
         if (active) {
@@ -229,13 +279,38 @@ export default function ReportBuilderPage() {
 
   const addWidget = (type: ReportWidgetType) => {
     widgetCounterRef.current += 1;
+    const defaultCol =
+      type === "dynamic_numeric_stats"
+        ? dynamicPreview?.analytics.numeric[0]?.columnId
+        : type === "dynamic_categorical_chart"
+        ? dynamicPreview?.analytics.categorical[0]?.columnId
+        : type === "dynamic_date_trend_chart"
+        ? dynamicPreview?.analytics.dates[0]?.columnId
+        : undefined;
     const newWidget: ReportWidgetConfig = {
       id: `w-custom-${widgetCounterRef.current}`,
       type,
       title: WIDGET_LABELS[type],
-      colSpan: type === "category_bar_chart" || type === "status_donut_chart" ? 1 : 2,
+      colSpan:
+        type === "category_bar_chart" ||
+        type === "status_donut_chart" ||
+        type === "dynamic_numeric_stats" ||
+        type === "dynamic_categorical_chart"
+          ? 1
+          : 2,
       visible: true,
-      config: type === "top_orders_table" ? { limit: 10 } : type === "executive_notes" ? { text: "Add summary notes here." } : type === "revenue_trend_chart" ? { chartStyle: "area" } : undefined,
+      config:
+        type === "top_orders_table" || type === "dynamic_data_preview"
+          ? { limit: 10 }
+          : type === "executive_notes"
+          ? { text: "Add summary notes here." }
+          : type === "revenue_trend_chart"
+          ? { chartStyle: "area" }
+          : type === "dynamic_date_trend_chart"
+          ? { columnId: defaultCol, chartStyle: "area" }
+          : type === "dynamic_numeric_stats" || type === "dynamic_categorical_chart"
+          ? { columnId: defaultCol, chartStyle: "bar" }
+          : undefined,
     };
     setLayout((prev) => ({ ...prev, widgets: [...prev.widgets, newWidget] }));
     setSelectedWidget(newWidget.id);
@@ -331,14 +406,23 @@ export default function ReportBuilderPage() {
     setIsGenerating(true);
     setStatusMsg(null);
     try {
-      const res = await api.createReport({
-        reportType: "SALES_SUMMARY",
-        datasetId: selectedDatasetId,
-        templateId: selectedTemplateId || undefined,
-        layoutConfig: layout,
-        fromDate: "2020-01-01T00:00:00.000Z",
-        toDate: new Date().toISOString(),
-      });
+      const res = await api.createReport(
+        isDynamicDataset
+          ? {
+              reportType: "CSV_REPORT",
+              datasetId: selectedDatasetId,
+              templateId: selectedTemplateId || undefined,
+              layoutConfig: layout,
+            }
+          : {
+              reportType: "SALES_SUMMARY",
+              datasetId: selectedDatasetId,
+              templateId: selectedTemplateId || undefined,
+              layoutConfig: layout,
+              fromDate: "2020-01-01T00:00:00.000Z",
+              toDate: new Date().toISOString(),
+            }
+      );
       if (res.jobId) {
         router.push(`/reports/${res.jobId}`);
       }
@@ -374,7 +458,7 @@ export default function ReportBuilderPage() {
             {datasets.length === 0 && <option value="">No datasets</option>}
             {datasets.map((ds) => (
               <option key={ds.id} value={ds.id}>
-                {ds.name} ({ds.currency})
+                {ds.name} ({ds.schemaType === "DYNAMIC" ? "CSV" : ds.currency})
               </option>
             ))}
           </select>
@@ -405,10 +489,34 @@ export default function ReportBuilderPage() {
         </div>
       </div>
 
-      {hasDynamicDatasets && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          Dynamic CSV datasets are not available in the branded builder yet. This builder currently
-          supports legacy Order datasets only; use the CSV report workflow for dynamic datasets.
+      {dynamicPreview && (
+        <div className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-slate-900 mr-1">
+              Schema ({dynamicPreview.schema.columns.length}):
+            </span>
+            {dynamicPreview.schema.columns.slice(0, 8).map((col) => (
+              <span
+                key={col.id}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 border text-[10px] ${
+                  col.isCalculated
+                    ? "border-blue-200 bg-blue-50 text-blue-800"
+                    : "border-slate-200 bg-slate-50 text-slate-700"
+                }`}
+              >
+                <span className="font-medium">{col.originalName}</span>
+                <span className="opacity-70">{col.isCalculated ? "calc" : col.selectedType}</span>
+              </span>
+            ))}
+            {dynamicPreview.schema.columns.length > 8 && (
+              <span className="text-[10px] text-slate-500">
+                +{dynamicPreview.schema.columns.length - 8} more
+              </span>
+            )}
+          </div>
+          <Link href="/import" className="text-[11px] text-blue-700 hover:underline font-medium shrink-0">
+            Edit schema &amp; formulas →
+          </Link>
         </div>
       )}
 
@@ -503,7 +611,7 @@ export default function ReportBuilderPage() {
                       className="w-full rounded bg-white border border-slate-200 p-1.5 text-[11px] text-slate-900"
                     />
                   )}
-                  {w.type === "top_orders_table" && (
+                  {(w.type === "top_orders_table" || w.type === "dynamic_data_preview") && (
                     <div className="flex items-center gap-2 text-[11px] text-slate-600">
                       <span>Rows:</span>
                       <input
@@ -516,6 +624,30 @@ export default function ReportBuilderPage() {
                       />
                     </div>
                   )}
+                  {dynamicPreview &&
+                    (w.type === "dynamic_numeric_stats" ||
+                      w.type === "dynamic_categorical_chart" ||
+                      w.type === "dynamic_date_trend_chart") && (
+                      <div className="flex items-center gap-2 text-[11px] text-slate-600">
+                        <span>Column:</span>
+                        <select
+                          value={w.config?.columnId || ""}
+                          onChange={(e) => updateWidget(w.id, { config: { ...w.config, columnId: e.target.value } })}
+                          className="flex-1 h-6 rounded bg-white border border-slate-200 px-1.5 text-slate-900 text-[11px]"
+                        >
+                          {(w.type === "dynamic_numeric_stats"
+                            ? dynamicPreview.analytics.numeric
+                            : w.type === "dynamic_categorical_chart"
+                            ? dynamicPreview.analytics.categorical
+                            : dynamicPreview.analytics.dates
+                          ).map((col) => (
+                            <option key={col.columnId} value={col.columnId}>
+                              {col.columnName} ({col.dataType})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>}
                 </div>
               ))}
@@ -525,7 +657,9 @@ export default function ReportBuilderPage() {
               <label htmlFor="add-section"><Plus size={14} /> Add section</label>
               <select id="add-section" value="" onChange={e => { if (e.target.value) addWidget(e.target.value as ReportWidgetType); }}>
                 <option value="">Choose a section…</option>
-                {(Object.keys(WIDGET_LABELS) as ReportWidgetType[]).map(type => <option key={type} value={type}>{WIDGET_LABELS[type]}</option>)}
+                {(isDynamicDataset ? DYNAMIC_WIDGET_TYPES : LEGACY_WIDGET_TYPES).map(type => (
+                  <option key={type} value={type}>{WIDGET_LABELS[type]}</option>
+                ))}
               </select>
             </div>
           </CardContent>
@@ -562,8 +696,8 @@ export default function ReportBuilderPage() {
               </span>
             </div>
             <div className="text-right text-xs text-slate-500">
-              <p className="font-semibold text-slate-800">{analytics?.datasetName || "Select a dataset"}</p>
-              <p>{analytics?.dateRange || "All Time"}</p>
+              <p className="font-semibold text-slate-800">{previewData?.datasetName || "Select a dataset"}</p>
+              <p>{previewData?.dateRange || "All Time"}</p>
             </div>
           </div>
 
@@ -581,13 +715,13 @@ export default function ReportBuilderPage() {
                       {w.title}
                     </h3>
 
-                    {w.type === "kpi_summary" && analytics && (
+                    {w.type === "kpi_summary" && legacyAnalytics && (
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                         {[
-                          { label: "Total Revenue", value: fmtCurrency(analytics.kpis.totalRevenue, analytics.currency) },
-                          { label: "Total Orders", value: analytics.kpis.totalOrders.toLocaleString() },
-                          { label: "Avg Order Value", value: fmtCurrency(analytics.kpis.avgOrderValue, analytics.currency) },
-                          { label: "Completion Rate", value: `${analytics.kpis.completionRate.toFixed(1)}%` },
+                          { label: "Total Revenue", value: fmtCurrency(legacyAnalytics.kpis.totalRevenue, legacyAnalytics.currency) },
+                          { label: "Total Orders", value: legacyAnalytics.kpis.totalOrders.toLocaleString() },
+                          { label: "Avg Order Value", value: fmtCurrency(legacyAnalytics.kpis.avgOrderValue, legacyAnalytics.currency) },
+                          { label: "Completion Rate", value: `${legacyAnalytics.kpis.completionRate.toFixed(1)}%` },
                         ].map((k) => (
                           <div key={k.label} className={styles.previewMetric}>
                             <p className="text-[10px] text-slate-500">{k.label}</p>
@@ -597,11 +731,11 @@ export default function ReportBuilderPage() {
                       </div>
                     )}
 
-                    {w.type === "revenue_trend_chart" && analytics && (
+                    {w.type === "revenue_trend_chart" && legacyAnalytics && (
                       <div className="h-44 bg-slate-50 border border-slate-200 rounded-lg p-2">
                         <ResponsiveContainer width="100%" height="100%">
                           {w.config?.chartStyle === "line" ? (
-                            <LineChart data={analytics.revenueByDate}>
+                            <LineChart data={legacyAnalytics.revenueByDate}>
                               <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                               <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                               <YAxis tick={{ fontSize: 10 }} />
@@ -609,7 +743,7 @@ export default function ReportBuilderPage() {
                               <Line type="monotone" dataKey="revenue" stroke={layout.theme.accentColor} strokeWidth={2} dot={false} isAnimationActive={false} />
                             </LineChart>
                           ) : (
-                            <AreaChart data={analytics.revenueByDate}>
+                            <AreaChart data={legacyAnalytics.revenueByDate}>
                               <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                               <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                               <YAxis tick={{ fontSize: 10 }} />
@@ -621,10 +755,10 @@ export default function ReportBuilderPage() {
                       </div>
                     )}
 
-                    {w.type === "category_bar_chart" && analytics && (
+                    {w.type === "category_bar_chart" && legacyAnalytics && (
                       <div className="h-44 bg-slate-50 border border-slate-200 rounded-lg p-2">
                         <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={analytics.revenueByCategory.slice(0, 6)} layout="vertical">
+                          <BarChart data={legacyAnalytics.revenueByCategory.slice(0, 6)} layout="vertical">
                             <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                             <XAxis type="number" tick={{ fontSize: 10 }} />
                             <YAxis type="category" dataKey="category" width={70} tick={{ fontSize: 9 }} />
@@ -635,12 +769,12 @@ export default function ReportBuilderPage() {
                       </div>
                     )}
 
-                    {w.type === "status_donut_chart" && analytics && (
+                    {w.type === "status_donut_chart" && legacyAnalytics && (
                       <div className="h-44 bg-slate-50 border border-slate-200 rounded-lg p-2">
                         <ResponsiveContainer width="100%" height="100%">
                           <PieChart>
-                            <Pie data={analytics.ordersByStatus} dataKey="count" nameKey="status" innerRadius={32} outerRadius={56} isAnimationActive={false}>
-                              {analytics.ordersByStatus.map((_, i) => (
+                            <Pie data={legacyAnalytics.ordersByStatus} dataKey="count" nameKey="status" innerRadius={32} outerRadius={56} isAnimationActive={false}>
+                              {legacyAnalytics.ordersByStatus.map((_, i) => (
                                 <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />
                               ))}
                             </Pie>
@@ -650,7 +784,7 @@ export default function ReportBuilderPage() {
                       </div>
                     )}
 
-                    {w.type === "top_orders_table" && analytics && (
+                    {w.type === "top_orders_table" && legacyAnalytics && (
                       <div className="overflow-x-auto border border-slate-200 rounded-lg">
                         <table className="w-full text-[11px]">
                           <thead style={{ backgroundColor: layout.theme.primaryColor, color: textOnColor(layout.theme.primaryColor) }}>
@@ -662,12 +796,182 @@ export default function ReportBuilderPage() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200">
-                            {analytics.topOrders.slice(0, w.config?.limit ?? 10).map((o) => (
+                            {legacyAnalytics.topOrders.slice(0, w.config?.limit ?? 10).map((o) => (
                               <tr key={o.id}>
                                 <td className="py-1 px-2">{o.customerName}</td>
                                 <td className="py-1 px-2 text-slate-500">{o.createdAt.slice(0, 10)}</td>
                                 <td className="py-1 px-2">{o.status}</td>
-                                <td className="py-1 px-2 text-right font-medium">{fmtCurrency(o.amount, analytics.currency)}</td>
+                                <td className="py-1 px-2 text-right font-medium">{fmtCurrency(o.amount, legacyAnalytics.currency)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {w.type === "dynamic_kpi_summary" && dynamicPreview && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        {[
+                          { label: "Total Records", value: dynamicPreview.analytics.dataset.totalRecords.toLocaleString() },
+                          { label: "Columns", value: String(dynamicPreview.analytics.dataset.totalColumns) },
+                          { label: "Completeness", value: `${dynamicPreview.analytics.dataset.completenessPercent.toFixed(1)}%` },
+                          { label: "Missing Values", value: dynamicPreview.analytics.dataset.totalMissingValues.toLocaleString() },
+                        ].map((k) => (
+                          <div key={k.label} className={styles.previewMetric}>
+                            <p className="text-[10px] text-slate-500">{k.label}</p>
+                            <p className="text-sm font-bold text-slate-900 truncate">{k.value}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {w.type === "dynamic_formula_summary" && dynamicPreview && (
+                      <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                        <table className="w-full text-[11px]">
+                          <thead style={{ backgroundColor: layout.theme.primaryColor, color: textOnColor(layout.theme.primaryColor) }}>
+                            <tr>
+                              <th className="py-1.5 px-2 text-left">Metric</th>
+                              <th className="py-1.5 px-2 text-left">Expression</th>
+                              <th className="py-1.5 px-2 text-right">Errors</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {dynamicPreview.formulas.length === 0 ? (
+                              <tr>
+                                <td colSpan={3} className="py-2 px-2 text-slate-500 text-center">No calculated metrics defined.</td>
+                              </tr>
+                            ) : (
+                              dynamicPreview.formulas.map((f) => (
+                                <tr key={f.id}>
+                                  <td className="py-1 px-2 font-medium">{f.name}</td>
+                                  <td className="py-1 px-2 font-mono text-[10px] text-slate-600">{f.expression}</td>
+                                  <td className="py-1 px-2 text-right">
+                                    {(dynamicPreview.formulaSummary?.errorsByMetric?.[f.id] || 0).toLocaleString()}
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {w.type === "dynamic_numeric_stats" && dynamicPreview && (() => {
+                      const stat =
+                        (w.config?.columnId
+                          ? dynamicPreview.analytics.numeric.find((n) => n.columnId === w.config?.columnId)
+                          : undefined) || dynamicPreview.analytics.numeric[0];
+                      if (!stat) {
+                        return (
+                          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                            No numeric columns detected in this dataset.
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                            {[
+                              { label: "Min", value: fmtNum(stat.min) },
+                              { label: "Max", value: fmtNum(stat.max) },
+                              { label: "Sum", value: fmtNum(stat.sum) },
+                              { label: "Mean", value: fmtNum(stat.mean) },
+                              { label: "Median", value: fmtNum(stat.median) },
+                              { label: "Std Dev", value: fmtNum(stat.stdDev) },
+                            ].map((s) => (
+                              <div key={s.label} className="rounded border border-slate-200 bg-slate-50 px-2 py-1">
+                                <p className="text-[9px] text-slate-500">{s.label}</p>
+                                <p className="text-[11px] font-semibold text-slate-900 truncate">{s.value}</p>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="h-36 bg-slate-50 border border-slate-200 rounded-lg p-2">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart data={stat.histogram}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                                <XAxis dataKey="label" tick={{ fontSize: 9 }} />
+                                <YAxis tick={{ fontSize: 9 }} />
+                                <Tooltip />
+                                <Bar dataKey="count" fill={layout.theme.accentColor} radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {w.type === "dynamic_categorical_chart" && dynamicPreview && (() => {
+                      const stat =
+                        (w.config?.columnId
+                          ? dynamicPreview.analytics.categorical.find((c) => c.columnId === w.config?.columnId)
+                          : undefined) || dynamicPreview.analytics.categorical[0];
+                      if (!stat) {
+                        return (
+                          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                            No categorical columns detected in this dataset.
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="h-44 bg-slate-50 border border-slate-200 rounded-lg p-2">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart data={stat.topValues.slice(0, 6)} layout="vertical">
+                              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                              <XAxis type="number" tick={{ fontSize: 10 }} />
+                              <YAxis type="category" dataKey="value" width={76} tick={{ fontSize: 9 }} />
+                              <Tooltip />
+                              <Bar dataKey="count" fill={layout.theme.primaryColor} radius={[0, 4, 4, 0]} isAnimationActive={false} />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      );
+                    })()}
+
+                    {w.type === "dynamic_date_trend_chart" && dynamicPreview && (() => {
+                      const stat =
+                        (w.config?.columnId
+                          ? dynamicPreview.analytics.dates.find((d) => d.columnId === w.config?.columnId)
+                          : undefined) || dynamicPreview.analytics.dates[0];
+                      if (!stat) {
+                        return (
+                          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                            No date columns detected in this dataset.
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="h-44 bg-slate-50 border border-slate-200 rounded-lg p-2">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart data={stat.buckets}>
+                              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                              <XAxis dataKey="label" tick={{ fontSize: 10 }} />
+                              <YAxis tick={{ fontSize: 10 }} />
+                              <Tooltip />
+                              <Area type="monotone" dataKey="count" stroke={layout.theme.accentColor} fill={layout.theme.accentColor} fillOpacity={0.2} isAnimationActive={false} />
+                            </AreaChart>
+                          </ResponsiveContainer>
+                        </div>
+                      );
+                    })()}
+
+                    {w.type === "dynamic_data_preview" && dynamicPreview && (
+                      <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                        <table className="w-full text-[11px]">
+                          <thead style={{ backgroundColor: layout.theme.primaryColor, color: textOnColor(layout.theme.primaryColor) }}>
+                            <tr>
+                              {dynamicPreview.previewOriginalHeaders.slice(0, 7).map((h, idx) => (
+                                <th key={`${h}-${idx}`} className="py-1.5 px-2 text-left whitespace-nowrap">{h}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {dynamicPreview.previewRows.slice(0, w.config?.limit ?? 10).map((row, rIdx) => (
+                              <tr key={rIdx}>
+                                {dynamicPreview.previewHeaders.slice(0, 7).map((key, cIdx) => (
+                                  <td key={`${key}-${cIdx}`} className="py-1 px-2 whitespace-nowrap max-w-[160px] truncate">
+                                    {row[key] === undefined || row[key] === "" ? "—" : String(row[key])}
+                                  </td>
+                                ))}
                               </tr>
                             ))}
                           </tbody>

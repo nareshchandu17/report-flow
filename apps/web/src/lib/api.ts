@@ -29,6 +29,9 @@ export interface ColumnSchemaMetadata {
   status: 'DETECTED' | 'AMBIGUOUS' | 'EMPTY' | 'OVERRIDDEN';
   sampledRowCount: number;
   typeIssueCount?: number;
+  isCalculated?: boolean;
+  formulaId?: string;
+  formulaExpression?: string;
 }
 
 export interface DatasetSchemaMetadata {
@@ -116,6 +119,12 @@ export type ReportWidgetType =
   | 'category_bar_chart'
   | 'status_donut_chart'
   | 'top_orders_table'
+  | 'dynamic_kpi_summary'
+  | 'dynamic_numeric_stats'
+  | 'dynamic_categorical_chart'
+  | 'dynamic_date_trend_chart'
+  | 'dynamic_formula_summary'
+  | 'dynamic_data_preview'
   | 'executive_notes';
 
 export type ThemePresetName =
@@ -135,7 +144,9 @@ export interface ReportWidgetConfig {
   config?: {
     limit?: number;
     text?: string;
-    chartStyle?: 'line' | 'area';
+    chartStyle?: 'line' | 'area' | 'bar';
+    columnId?: string;
+    metricId?: string;
   };
 }
 
@@ -174,6 +185,7 @@ export interface BrandLogoAsset {
 }
 
 export interface ReportAnalyticsData {
+  mode?: 'legacy';
   datasetId: string;
   datasetName: string;
   currency: string;
@@ -191,6 +203,101 @@ export interface ReportAnalyticsData {
   topOrders: Array<{ id: string; customerName: string; amount: number; status: string; createdAt: string }>;
   layoutConfig?: ReportLayoutConfig;
 }
+
+export interface DynamicBuilderColumnStatsNumeric {
+  columnId: string;
+  headerKey: string;
+  columnName: string;
+  dataType: 'Integer' | 'Decimal';
+  count: number;
+  missingCount: number;
+  invalidCount: number;
+  min: number | null;
+  max: number | null;
+  sum: number | null;
+  mean: number | null;
+  median: number | null;
+  stdDev: number | null;
+  histogram: Array<{ label: string; start: number; end: number; count: number }>;
+}
+
+export interface DynamicBuilderColumnStatsCategorical {
+  columnId: string;
+  headerKey: string;
+  columnName: string;
+  dataType: 'String' | 'Boolean';
+  count: number;
+  missingCount: number;
+  invalidCount: number;
+  uniqueCount: number;
+  isHighCardinality: boolean;
+  topValues: Array<{ value: string; count: number; percent: number }>;
+}
+
+export interface DynamicBuilderColumnStatsDate {
+  columnId: string;
+  headerKey: string;
+  columnName: string;
+  dataType: 'Date' | 'DateTime';
+  count: number;
+  missingCount: number;
+  invalidCount: number;
+  earliest: string | null;
+  latest: string | null;
+  rangeDays: number | null;
+  granularity: 'day' | 'month' | 'year' | 'none';
+  buckets: Array<{ label: string; count: number }>;
+}
+
+export interface DynamicBuilderFormulaMetric {
+  id: string;
+  name: string;
+  expression: string;
+  description?: string;
+}
+
+export interface DynamicBuilderAnalyticsData {
+  mode: 'dynamic';
+  datasetId: string;
+  datasetName: string;
+  sourceFileName: string;
+  currency: string;
+  dateRange: string;
+  schemaStatus: string;
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  schema: DatasetSchemaMetadata & {
+    columns: Array<ColumnSchemaMetadata & { isCalculated?: boolean; formulaId?: string; formulaExpression?: string }>;
+  };
+  analytics: {
+    dataset: {
+      totalRecords: number;
+      totalColumns: number;
+      processedRecords: number;
+      invalidRecords: number;
+      totalMissingValues: number;
+      duplicateRecords: number;
+      completenessPercent: number;
+    };
+    numeric: DynamicBuilderColumnStatsNumeric[];
+    categorical: DynamicBuilderColumnStatsCategorical[];
+    dates: DynamicBuilderColumnStatsDate[];
+  };
+  formulas: DynamicBuilderFormulaMetric[];
+  formulaSummary?: {
+    totalEvaluated: number;
+    errorCount: number;
+    errorsByMetric: Record<string, number>;
+  };
+  previewHeaders: string[];
+  previewOriginalHeaders: string[];
+  previewRows: Record<string, string>[];
+  suggestedWidgets: ReportWidgetConfig[];
+  layoutConfig?: ReportLayoutConfig;
+}
+
+export type BuilderPreviewData = ReportAnalyticsData | DynamicBuilderAnalyticsData;
 
 export const api = {
   register: async (name: string, email: string, password: string) => {
@@ -551,7 +658,7 @@ export const api = {
     return window.URL.createObjectURL(blob);
   },
 
-  getBuilderPreview: async (datasetId: string, templateId?: string, range?: { fromDate: string; toDate: string }): Promise<ReportAnalyticsData> => {
+  getBuilderPreview: async (datasetId: string, templateId?: string, range?: { fromDate: string; toDate: string }): Promise<BuilderPreviewData> => {
     const params = new URLSearchParams({ datasetId });
     if (templateId) params.append('templateId', templateId);
     if (range) {
