@@ -5,11 +5,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, FileText } from "lucide-react";
+import { Loader2, FileText, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useRouter } from "next/navigation";
 
-export default function LoginPage() {
+export interface LoginFormProps {
+  onSuccess?: () => void;
+  onClose?: () => void;
+}
+
+export function LoginForm({ onSuccess, onClose }: LoginFormProps = {}) {
   const router = useRouter();
   const [isLogin, setIsLogin] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
@@ -33,7 +38,11 @@ export default function LoginPage() {
 
       localStorage.setItem('auth_token', result.token);
       localStorage.setItem('user', JSON.stringify(result.user));
-      router.push('/');
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        router.push('/dashboard');
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Authentication failed');
     } finally {
@@ -42,9 +51,18 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-900 p-4">
-      <Card className="w-full max-w-md bg-zinc-900/50 border-zinc-800 backdrop-blur-xl">
-        <CardHeader className="text-center space-y-2">
+    <Card className="relative w-full max-w-md bg-zinc-900/95 border-zinc-800 backdrop-blur-xl shadow-2xl">
+      {onClose && (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close sign in dialog"
+          className="absolute right-4 top-4 rounded-md p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white transition-colors cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      )}
+      <CardHeader className="text-center space-y-2">
           <div className="flex justify-center mb-4">
             <div className="w-12 h-12 rounded-xl bg-blue-600 flex items-center justify-center">
               <FileText className="w-6 h-6 text-white" />
@@ -135,6 +153,13 @@ export default function LoginPage() {
           </form>
         </CardContent>
       </Card>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-900 p-4">
+      <LoginForm />
     </div>
   );
 }

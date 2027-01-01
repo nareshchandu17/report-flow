@@ -1,7 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { HandMotion } from "./hand-motion";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { LoginForm } from "./login/page";
 import styles from "./showcase-intro.module.css";
 
 const links = [
@@ -15,6 +18,23 @@ const links = [
 ];
 
 export function ShowcaseHeader() {
+  const router = useRouter();
+  const [loginOpen, setLoginOpen] = useState(false);
+
+  useEffect(() => {
+    if (!loginOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setLoginOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [loginOpen]);
+
   return <>
     <header className={styles.header}>
       <div className={styles.headerInner}>
@@ -36,10 +56,37 @@ export function ShowcaseHeader() {
               {links.map(([label, href]) => <a key={label} href={href}>{label}</a>)}
             </nav>
           </details>
-          <Link href="/dashboard" className={styles.open}>Open app</Link>
+          <button
+            type="button"
+            className={`${styles.open} ${styles.liquidBtn}`}
+            onClick={() => setLoginOpen(true)}
+          >
+            <span>Sign in</span>
+          </button>
         </div>
       </div>
     </header>
+    {loginOpen && (
+      <div
+        className={styles.modalOverlay}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sign in"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setLoginOpen(false);
+        }}
+      >
+        <div className={styles.modalContainer}>
+          <LoginForm
+            onClose={() => setLoginOpen(false)}
+            onSuccess={() => {
+              setLoginOpen(false);
+              router.push("/dashboard");
+            }}
+          />
+        </div>
+      </div>
+    )}
   </>;
 }
 

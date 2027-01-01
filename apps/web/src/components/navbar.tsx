@@ -17,7 +17,7 @@ export function Navbar() {
   const handleConfirmLogout = () => {
     api.logout();
     setShowLogoutModal(false);
-    router.push("/login");
+    router.replace("/");
   };
 
   return (
@@ -27,7 +27,7 @@ export function Navbar() {
           {/* Left: Brand & Navigation */}
           <div className="flex items-center gap-8">
             <Link
-              href="/"
+              href={isLoginPage ? "/" : "/dashboard"}
               className="flex items-center gap-2.5 text-white font-bold text-xl tracking-tight transition-opacity hover:opacity-90"
             >
               <div className="bg-blue-600 p-1.5 rounded-lg shadow-[0_0_15px_rgba(37,99,235,0.4)]">
