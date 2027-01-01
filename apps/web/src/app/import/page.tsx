@@ -292,41 +292,41 @@ export default function ImportPage() {
   const effectiveStatus = Object.keys(overrides).length > 0 ? "OVERRIDDEN" : schema?.status || "DETECTED";
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-zinc-900 via-zinc-800 to-zinc-900 p-4 md:p-8">
+    <div className="min-h-screen bg-white text-zinc-900 p-4 md:p-8">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex items-center gap-4">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => (step === "schema" ? setStep("upload") : router.push("/"))}
-            className="text-zinc-400 hover:text-white"
+            className="text-zinc-600 hover:text-zinc-900"
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
             {step === "schema" ? "Upload Another File" : "Back to Dashboard"}
           </Button>
-          <h1 className="text-3xl font-bold text-white">
+          <h1 className="text-3xl font-bold text-zinc-900">
             {step === "upload" ? "Upload CSV" : "Schema Inspection"}
           </h1>
         </div>
 
         {error && (
-          <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 flex items-center gap-3">
+          <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/20 text-red-700 flex items-center gap-3">
             <AlertCircle className="h-5 w-5 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {step === "upload" && (
-          <Card className="bg-zinc-900/50 border-zinc-800 backdrop-blur-xl max-w-4xl">
+          <Card className="bg-white border-zinc-200 backdrop-blur-xl max-w-4xl">
             <CardHeader>
-              <CardTitle className="text-white">Upload Any CSV File</CardTitle>
-              <CardDescription className="text-zinc-400">
+              <CardTitle className="text-zinc-900">Upload Any CSV File</CardTitle>
+              <CardDescription className="text-zinc-600">
                 ReportFlow automatically detects column headers and infers data types so you can inspect and override them before generating your PDF report.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="border-2 border-dashed border-zinc-700 rounded-lg p-8 text-center hover:border-zinc-600 transition-colors">
-                <Upload className="w-12 h-12 text-zinc-500 mx-auto mb-4" />
+              <div className="border-2 border-dashed border-zinc-300 rounded-lg p-8 text-center hover:border-zinc-400 transition-colors">
+                <Upload className="w-12 h-12 text-zinc-600 mx-auto mb-4" />
                 <Input
                   type="file"
                   accept=".csv,text/csv"
@@ -334,7 +334,7 @@ export default function ImportPage() {
                   className="max-w-xs mx-auto"
                 />
                 {selectedFile && (
-                  <div className="mt-4 text-sm text-green-400 flex items-center justify-center gap-2">
+                  <div className="mt-4 text-sm text-green-700 flex items-center justify-center gap-2">
                     <CheckCircle className="h-4 w-4" />
                     <span>
                       {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
@@ -344,18 +344,18 @@ export default function ImportPage() {
               </div>
 
               <div className="space-y-2">
-                <Label className="text-zinc-300">Report / Dataset Name</Label>
+                <Label className="text-zinc-700">Report / Dataset Name</Label>
                 <Input
                   value={datasetName}
                   onChange={(e) => setDatasetName(e.target.value)}
                   placeholder="e.g., Employee Directory"
-                  className="bg-zinc-800/50 border-zinc-700 text-white placeholder:text-zinc-500"
+                  className="bg-zinc-50 border-zinc-300 text-zinc-900 placeholder:text-zinc-500"
                 />
               </div>
 
-              <div className="bg-zinc-800/50 rounded-lg p-4 text-sm text-zinc-400 space-y-1">
-                <p className="font-medium text-zinc-300 mb-1 flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-blue-400" />
+              <div className="bg-zinc-50 rounded-lg p-4 text-sm text-zinc-600 space-y-1">
+                <p className="font-medium text-zinc-700 mb-1 flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-blue-700" />
                   Automatic schema detection
                 </p>
                 <p>
@@ -384,29 +384,29 @@ export default function ImportPage() {
           <>
             {/* Dataset Overview */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <Card className="bg-zinc-900/50 border-zinc-800">
+              <Card className="bg-white border-zinc-200">
                 <CardContent className="p-4">
-                  <p className="text-xs text-zinc-400 mb-1">Filename</p>
-                  <p className="text-sm font-semibold text-white truncate" title={fileName}>
+                  <p className="text-xs text-zinc-600 mb-1">Filename</p>
+                  <p className="text-sm font-semibold text-zinc-900 truncate" title={fileName}>
                     {fileName}
                   </p>
                 </CardContent>
               </Card>
-              <Card className="bg-zinc-900/50 border-zinc-800">
+              <Card className="bg-white border-zinc-200">
                 <CardContent className="p-4">
-                  <p className="text-xs text-zinc-400 mb-1">Total Columns</p>
-                  <p className="text-xl font-bold text-white">{schema.columns.length.toLocaleString()}</p>
+                  <p className="text-xs text-zinc-600 mb-1">Total Columns</p>
+                  <p className="text-xl font-bold text-zinc-900">{schema.columns.length.toLocaleString()}</p>
                 </CardContent>
               </Card>
-              <Card className="bg-zinc-900/50 border-zinc-800">
+              <Card className="bg-white border-zinc-200">
                 <CardContent className="p-4">
-                  <p className="text-xs text-zinc-400 mb-1">Total Records</p>
-                  <p className="text-xl font-bold text-white">{rowCount.toLocaleString()}</p>
+                  <p className="text-xs text-zinc-600 mb-1">Total Records</p>
+                  <p className="text-xl font-bold text-zinc-900">{rowCount.toLocaleString()}</p>
                 </CardContent>
               </Card>
-              <Card className="bg-zinc-900/50 border-zinc-800">
+              <Card className="bg-white border-zinc-200">
                 <CardContent className="p-4">
-                  <p className="text-xs text-zinc-400 mb-1">Schema Status</p>
+                  <p className="text-xs text-zinc-600 mb-1">Schema Status</p>
                   <Badge variant={effectiveStatus === "OVERRIDDEN" ? "default" : "success"}>
                     {effectiveStatus}
                   </Badge>
@@ -415,25 +415,25 @@ export default function ImportPage() {
             </div>
 
             {(totalWarnings > 0 || serverWarnings.length > 0) && (
-              <div className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300 space-y-1 text-sm">
+              <div className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-800 space-y-1 text-sm">
                 <div className="flex items-center gap-2 font-medium">
                   <AlertTriangle className="h-4 w-4 shrink-0" />
                   <span>Type compatibility warnings</span>
                 </div>
-                <p className="text-xs text-amber-200/80">
+                <p className="text-xs text-amber-800">
                   Original CSV values are preserved and will not be overwritten. Incompatible values will be recorded during report processing.
                 </p>
               </div>
             )}
 
             {/* Column Inspection Table */}
-            <Card className="bg-zinc-900/50 border-zinc-800 backdrop-blur-xl">
+            <Card className="bg-white border-zinc-200 backdrop-blur-xl">
               <CardHeader>
-                <CardTitle className="text-white flex items-center gap-2">
-                  <FileText className="h-5 w-5 text-blue-400" />
+                <CardTitle className="text-zinc-900 flex items-center gap-2">
+                  <FileText className="h-5 w-5 text-blue-700" />
                   Detected Columns &amp; Types
                 </CardTitle>
-                <CardDescription className="text-zinc-400">
+                <CardDescription className="text-zinc-600">
                   Review automatically inferred types from {schema.sampledRows.toLocaleString()} sampled row(s). Override any column type below before generating the report.
                 </CardDescription>
               </CardHeader>
@@ -441,7 +441,7 @@ export default function ImportPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="border-b border-zinc-800 text-zinc-400 text-left">
+                      <tr className="border-b border-zinc-200 text-zinc-600 text-left">
                         <th className="py-2.5 px-3 font-medium">Column Name</th>
                         <th className="py-2.5 px-3 font-medium">Detected Type</th>
                         <th className="py-2.5 px-3 font-medium">Selected Type</th>
@@ -450,7 +450,7 @@ export default function ImportPage() {
                         <th className="py-2.5 px-3 font-medium">Sample Values</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-800/70">
+                    <tbody className="divide-y divide-zinc-200">
                       {schema.columns.map((col) => {
                         const selectedValue = (overrides[col.id] ||
                           (col.selectedType === "Unknown" ? "String" : col.selectedType)) as EditableColumnDataType;
@@ -459,15 +459,15 @@ export default function ImportPage() {
 
                         return (
                           <tr key={col.id} className="align-top hover:bg-white/[0.02]">
-                            <td className="py-3 px-3 font-medium text-white whitespace-nowrap">
-                              {col.originalName || <span className="italic text-zinc-500">(empty)</span>}
+                            <td className="py-3 px-3 font-medium text-zinc-900 whitespace-nowrap">
+                              {col.originalName || <span className="italic text-zinc-600">(empty)</span>}
                             </td>
                             <td className="py-3 px-3 whitespace-nowrap">
                               <Badge variant={getTypeBadgeVariant(isOverridden ? "OVERRIDDEN" : col.status)}>
                                 {col.detectedType}
                               </Badge>
                               {col.status === "AMBIGUOUS" && (
-                                <p className="text-[11px] text-amber-400 mt-1">
+                                <p className="text-[11px] text-amber-700 mt-1">
                                   Mixed ({Math.round(col.confidence * 100)}%)
                                 </p>
                               )}
@@ -477,33 +477,33 @@ export default function ImportPage() {
                                 value={selectedValue}
                                 onChange={(e) => handleTypeChange(col, e.target.value as EditableColumnDataType)}
                                 aria-label={`Type for ${col.originalName}`}
-                                className="bg-zinc-800 border border-zinc-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                className="bg-zinc-100 border border-zinc-300 rounded-md px-2.5 py-1.5 text-xs text-zinc-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
                               >
                                 {EDITABLE_TYPES.map((t) => (
-                                  <option key={t} value={t} className="bg-zinc-900 text-white">
+                                  <option key={t} value={t} className="bg-white text-zinc-900">
                                     {t}
                                   </option>
                                 ))}
                               </select>
                               {warning && (
-                                <p className="text-[11px] text-amber-400 mt-1 max-w-[220px] whitespace-normal">
+                                <p className="text-[11px] text-amber-700 mt-1 max-w-[220px] whitespace-normal">
                                   {warning}
                                 </p>
                               )}
                             </td>
-                            <td className="py-3 px-3 text-right text-zinc-300 tabular-nums">
+                            <td className="py-3 px-3 text-right text-zinc-700 tabular-nums">
                               {col.nonEmptyCount.toLocaleString()}
                             </td>
-                            <td className="py-3 px-3 text-right text-zinc-300 tabular-nums">
+                            <td className="py-3 px-3 text-right text-zinc-700 tabular-nums">
                               {col.missingCount.toLocaleString()}
                             </td>
-                            <td className="py-3 px-3 text-xs text-zinc-400 max-w-xs">
+                            <td className="py-3 px-3 text-xs text-zinc-600 max-w-xs">
                               {col.sampleValues.length > 0 ? (
                                 <div className="flex flex-wrap gap-1">
                                   {col.sampleValues.slice(0, 4).map((val, idx) => (
                                     <span
                                       key={idx}
-                                      className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700/70 truncate max-w-[160px]"
+                                      className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-700/70 truncate max-w-[160px]"
                                       title={val}
                                     >
                                       {val}
@@ -511,7 +511,7 @@ export default function ImportPage() {
                                   ))}
                                 </div>
                               ) : (
-                                <span className="italic text-zinc-500">No non-empty values</span>
+                                <span className="italic text-zinc-600">No non-empty values</span>
                               )}
                             </td>
                           </tr>
@@ -524,24 +524,24 @@ export default function ImportPage() {
             </Card>
 
             {/* Sample Data Preview */}
-            <Card className="bg-zinc-900/50 border-zinc-800 backdrop-blur-xl">
+            <Card className="bg-white border-zinc-200 backdrop-blur-xl">
               <CardHeader>
-                <CardTitle className="text-white flex items-center gap-2">
-                  <Table2 className="h-5 w-5 text-blue-400" />
+                <CardTitle className="text-zinc-900 flex items-center gap-2">
+                  <Table2 className="h-5 w-5 text-blue-700" />
                   Dataset Preview
                 </CardTitle>
-                <CardDescription className="text-zinc-400">
+                <CardDescription className="text-zinc-600">
                   Showing first {sampleRows.length} of {rowCount.toLocaleString()} actual record(s).
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 {sampleRows.length === 0 ? (
-                  <p className="text-sm text-zinc-500 italic py-4">No data rows found in this CSV file.</p>
+                  <p className="text-sm text-zinc-600 italic py-4">No data rows found in this CSV file.</p>
                 ) : (
-                  <div className="overflow-x-auto border border-zinc-800 rounded-lg">
+                  <div className="overflow-x-auto border border-zinc-200 rounded-lg">
                     <table className="w-full text-xs">
                       <thead>
-                        <tr className="bg-zinc-800/80 border-b border-zinc-700 text-zinc-200 text-left">
+                        <tr className="bg-zinc-100 border-b border-zinc-300 text-zinc-800 text-left">
                           {schema.columns.map((col) => (
                             <th key={col.id} className="py-2 px-3 font-medium whitespace-nowrap">
                               {col.originalName || col.headerKey}
@@ -549,7 +549,7 @@ export default function ImportPage() {
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-800/60">
+                      <tbody className="divide-y divide-zinc-200">
                         {sampleRows.map((row, rowIdx) => (
                           <tr key={rowIdx} className="hover:bg-white/[0.02]">
                             {schema.columns.map((col) => {
@@ -557,7 +557,7 @@ export default function ImportPage() {
                               return (
                                 <td
                                   key={col.id}
-                                  className="py-2 px-3 text-zinc-300 whitespace-nowrap max-w-[260px] truncate"
+                                  className="py-2 px-3 text-zinc-700 whitespace-nowrap max-w-[260px] truncate"
                                   title={cellVal || ""}
                                 >
                                   {cellVal !== undefined && cellVal !== "" ? (
@@ -578,16 +578,16 @@ export default function ImportPage() {
             </Card>
 
             {/* Calculated Metrics / Formula Editor (Phase 4) */}
-            <Card className="bg-zinc-900/50 border-zinc-800 backdrop-blur-xl">
+            <Card className="bg-white border-zinc-200 backdrop-blur-xl">
               <CardHeader>
-                <CardTitle className="text-white text-base">Calculated Metrics (Optional)</CardTitle>
-                <CardDescription className="text-zinc-400">
+                <CardTitle className="text-zinc-900 text-base">Calculated Metrics (Optional)</CardTitle>
+                <CardDescription className="text-zinc-600">
                   Define custom formulas using your CSV columns or previous metrics. Supports +, -, *, /, %, parentheses, comparisons, IF(), ABS(), ROUND(), MIN(), MAX(), SUM().
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {formulaError && (
-                  <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center gap-2">
+                  <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-700 text-xs flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>{formulaError}</span>
                   </div>
@@ -595,34 +595,34 @@ export default function ImportPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div className="space-y-1">
-                    <Label className="text-zinc-300 text-xs">Metric Name</Label>
+                    <Label className="text-zinc-700 text-xs">Metric Name</Label>
                     <Input
                       value={formulaName}
                       onChange={(e) => setFormulaName(e.target.value)}
                       placeholder="e.g., revenue"
-                      className="bg-zinc-800/50 border-zinc-700 text-white"
+                      className="bg-zinc-50 border-zinc-300 text-zinc-900"
                     />
                   </div>
                   <div className="md:col-span-2 space-y-1">
-                    <Label className="text-zinc-300 text-xs">Formula Expression</Label>
+                    <Label className="text-zinc-700 text-xs">Formula Expression</Label>
                     <Input
                       value={formulaExpr}
                       onChange={(e) => setFormulaExpr(e.target.value)}
                       placeholder="e.g., [price] * [quantity]"
-                      className="bg-zinc-800/50 border-zinc-700 text-white font-mono text-xs"
+                      className="bg-zinc-50 border-zinc-300 text-zinc-900 font-mono text-xs"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <p className="text-[11px] text-zinc-400">Click to insert column or metric reference:</p>
+                  <p className="text-[11px] text-zinc-600">Click to insert column or metric reference:</p>
                   <div className="flex flex-wrap gap-1.5">
                     {schema.columns.map((col) => (
                       <button
                         key={col.id}
                         type="button"
                         onClick={() => setFormulaExpr((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}[${col.headerKey}]`)}
-                        className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[11px] text-zinc-200 font-mono"
+                        className="px-2 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 text-[11px] text-zinc-800 font-mono"
                       >
                         [{col.headerKey}]
                       </button>
@@ -632,7 +632,7 @@ export default function ImportPage() {
                         key={fm.id}
                         type="button"
                         onClick={() => setFormulaExpr((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}${fm.name}`)}
-                        className="px-2 py-0.5 rounded bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-[11px] text-blue-300 font-mono"
+                        className="px-2 py-0.5 rounded bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-[11px] text-blue-700 font-mono"
                       >
                         {fm.name}
                       </button>
@@ -667,7 +667,7 @@ export default function ImportPage() {
                         setFormulaExpr("");
                         setFormulaError(null);
                       }}
-                      className="border-zinc-700 text-zinc-300"
+                      className="border-zinc-300 text-zinc-700"
                     >
                       Cancel Edit
                     </Button>
@@ -675,22 +675,22 @@ export default function ImportPage() {
                 </div>
 
                 {formulas.length > 0 && (
-                  <div className="space-y-3 pt-2 border-t border-zinc-800">
+                  <div className="space-y-3 pt-2 border-t border-zinc-200">
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs">
                         <thead>
-                          <tr className="border-b border-zinc-800 text-zinc-400 text-left">
+                          <tr className="border-b border-zinc-200 text-zinc-600 text-left">
                             <th className="py-1.5 px-2">Metric</th>
                             <th className="py-1.5 px-2">Formula</th>
                             <th className="py-1.5 px-2">Result Type</th>
                             <th className="py-1.5 px-2 text-right">Actions</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-zinc-800/60">
+                        <tbody className="divide-y divide-zinc-200">
                           {formulas.map((fm) => (
                             <tr key={fm.id}>
-                              <td className="py-2 px-2 font-medium text-blue-300">{fm.name}</td>
-                              <td className="py-2 px-2 font-mono text-zinc-300">{fm.expression}</td>
+                              <td className="py-2 px-2 font-medium text-blue-700">{fm.name}</td>
+                              <td className="py-2 px-2 font-mono text-zinc-700">{fm.expression}</td>
                               <td className="py-2 px-2">
                                 <Badge variant="success">{fm.resultType || "Decimal"}</Badge>
                               </td>
@@ -702,14 +702,14 @@ export default function ImportPage() {
                                     setFormulaName(fm.name);
                                     setFormulaExpr(fm.expression);
                                   }}
-                                  className="text-zinc-300 hover:text-white underline"
+                                  className="text-zinc-700 hover:text-zinc-900 underline"
                                 >
                                   Edit
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteFormula(fm.id)}
-                                  className="text-red-400 hover:text-red-300 underline"
+                                  className="text-red-700 hover:text-red-800 underline"
                                 >
                                   Delete
                                 </button>
@@ -722,29 +722,29 @@ export default function ImportPage() {
 
                     {formulaPreview && formulaPreview.sampleRows.length > 0 && (
                       <div className="space-y-1.5">
-                        <p className="text-[11px] font-medium text-zinc-300">
+                        <p className="text-[11px] font-medium text-zinc-700">
                           Sample Calculated Values ({formulaPreview.sampleRows.length} rows)
                           {formulaPreview.errors.length > 0 && (
-                            <span className="text-amber-400 ml-2">
+                            <span className="text-amber-700 ml-2">
                               ({formulaPreview.errors.length} row error(s))
                             </span>
                           )}
                         </p>
-                        <div className="overflow-x-auto border border-zinc-800 rounded-md">
+                        <div className="overflow-x-auto border border-zinc-200 rounded-md">
                           <table className="w-full text-[11px]">
                             <thead>
-                              <tr className="bg-zinc-800/80 text-zinc-300 text-left">
+                              <tr className="bg-zinc-100 text-zinc-700 text-left">
                                 {formulaPreview.orderedMetrics.map((m) => (
                                   <th key={m.id} className="py-1.5 px-2 font-medium">{m.name}</th>
                                 ))}
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-zinc-800/60">
+                            <tbody className="divide-y divide-zinc-200">
                               {formulaPreview.sampleRows.map((r, i) => (
                                 <tr key={i}>
                                   {formulaPreview.orderedMetrics.map((m) => (
-                                    <td key={m.id} className="py-1.5 px-2 font-mono text-zinc-200">
-                                      {r[m.headerKey] !== "" ? r[m.headerKey] : <span className="text-zinc-500 italic">null</span>}
+                                    <td key={m.id} className="py-1.5 px-2 font-mono text-zinc-800">
+                                      {r[m.headerKey] !== "" ? r[m.headerKey] : <span className="text-zinc-600 italic">null</span>}
                                     </td>
                                   ))}
                                 </tr>
@@ -760,30 +760,30 @@ export default function ImportPage() {
             </Card>
 
             {/* Report Customization (Phase 3) */}
-            <Card className="bg-zinc-900/50 border-zinc-800 backdrop-blur-xl">
+            <Card className="bg-white border-zinc-200 backdrop-blur-xl">
               <CardHeader>
-                <CardTitle className="text-white text-base">Report Customization</CardTitle>
-                <CardDescription className="text-zinc-400">
+                <CardTitle className="text-zinc-900 text-base">Report Customization</CardTitle>
+                <CardDescription className="text-zinc-600">
                   Optional settings for your generated PDF report. Defaults produce a complete analytics report.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="md:col-span-2 space-y-1.5">
-                    <Label className="text-zinc-300 text-xs">Report Title</Label>
+                    <Label className="text-zinc-700 text-xs">Report Title</Label>
                     <Input
                       value={reportTitle}
                       onChange={(e) => setReportTitle(e.target.value)}
                       placeholder="Analytics Report"
-                      className="bg-zinc-800/50 border-zinc-700 text-white"
+                      className="bg-zinc-50 border-zinc-300 text-zinc-900"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-zinc-300 text-xs">Data Preview Rows</Label>
+                    <Label className="text-zinc-700 text-xs">Data Preview Rows</Label>
                     <select
                       value={previewRowLimit}
                       onChange={(e) => setPreviewRowLimit(Number(e.target.value))}
-                      className="w-full h-10 bg-zinc-800 border border-zinc-700 rounded-md px-3 text-sm text-white"
+                      className="w-full h-10 bg-zinc-100 border border-zinc-300 rounded-md px-3 text-sm text-zinc-900"
                     >
                       <option value={10}>10 rows</option>
                       <option value={25}>25 rows</option>
@@ -795,8 +795,8 @@ export default function ImportPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                   <div className="space-y-2">
-                    <p className="font-medium text-zinc-300">Report Sections</p>
-                    <div className="grid grid-cols-2 gap-2 text-zinc-300">
+                    <p className="font-medium text-zinc-700">Report Sections</p>
+                    <div className="grid grid-cols-2 gap-2 text-zinc-700">
                       {[
                         ["executiveOverview", "Executive Overview"],
                         ["schemaOverview", "Schema Overview"],
@@ -814,7 +814,7 @@ export default function ImportPage() {
                               setSections((prev) => ({ ...prev, [key]: checked }));
                               if (key === "visualAnalytics") setIncludeCharts(checked);
                             }}
-                            className="rounded border-zinc-600 bg-zinc-800"
+                            className="rounded border-zinc-300 bg-zinc-100"
                           />
                           <span>{label}</span>
                         </label>
@@ -823,8 +823,8 @@ export default function ImportPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <p className="font-medium text-zinc-300">Statistics to Include</p>
-                    <div className="flex flex-wrap gap-4 text-zinc-300">
+                    <p className="font-medium text-zinc-700">Statistics to Include</p>
+                    <div className="flex flex-wrap gap-4 text-zinc-700">
                       {[
                         ["numeric", "Numeric"],
                         ["categorical", "Categorical"],
@@ -837,7 +837,7 @@ export default function ImportPage() {
                             onChange={(e) =>
                               setIncludeStats((prev) => ({ ...prev, [key]: e.target.checked }))
                             }
-                            className="rounded border-zinc-600 bg-zinc-800"
+                            className="rounded border-zinc-300 bg-zinc-100"
                           />
                           <span>{label}</span>
                         </label>
@@ -847,7 +847,7 @@ export default function ImportPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <p className="font-medium text-zinc-300 text-xs">Included Columns ({selectedColumnIds.length}/{schema.columns.length})</p>
+                  <p className="font-medium text-zinc-700 text-xs">Included Columns ({selectedColumnIds.length}/{schema.columns.length})</p>
                   <div className="flex flex-wrap gap-2">
                     {schema.columns.map((col) => {
                       const active = selectedColumnIds.includes(col.id);
@@ -866,8 +866,8 @@ export default function ImportPage() {
                           }}
                           className={`px-2.5 py-1 rounded-md text-xs border transition-colors ${
                             active
-                              ? "bg-blue-600/20 border-blue-500/50 text-blue-300"
-                              : "bg-zinc-800/50 border-zinc-700 text-zinc-500"
+                              ? "bg-blue-600/20 border-blue-500/50 text-blue-700"
+                              : "bg-zinc-50 border-zinc-300 text-zinc-600"
                           }`}
                         >
                           {col.originalName || col.headerKey}
@@ -883,7 +883,7 @@ export default function ImportPage() {
               <Button
                 variant="outline"
                 onClick={() => setStep("upload")}
-                className="border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+                className="border-zinc-300 text-zinc-700 hover:bg-zinc-100"
               >
                 Upload Different CSV
               </Button>

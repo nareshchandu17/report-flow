@@ -5,6 +5,8 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { api, ApiError, ReportJob } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import styles from "../workspace.module.css";
 import {
   RefreshCw,
   FileText,
@@ -27,9 +29,9 @@ export default function ReportsPage() {
     <Suspense
       fallback={
         <div className="space-y-6 animate-pulse">
-          <div className="h-10 w-48 bg-white/10 rounded-lg" />
-          <div className="h-24 bg-white/5 rounded-2xl border border-white/10" />
-          <div className="h-96 bg-white/5 rounded-2xl border border-white/10" />
+          <div className="h-10 w-48 bg-slate-100 rounded-lg" />
+          <div className="h-24 bg-slate-50 rounded-2xl border border-slate-200" />
+          <div className="h-96 bg-slate-50 rounded-2xl border border-slate-200" />
         </div>
       }
     >
@@ -46,6 +48,7 @@ function ReportsHistory() {
   const [reports, setReports] = useState<ReportJob[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   // Filter & Search states
   const [search, setSearch] = useState("");
@@ -90,6 +93,7 @@ function ReportsHistory() {
 
     try {
       setLoading(true);
+      setLoadError("");
       const res = await api.getReports({
         page,
         limit: pageSize,
@@ -107,7 +111,9 @@ function ReportsHistory() {
         api.logout();
         router.push("/login");
       } else {
-        console.error("Failed to fetch reports:", err);
+        setLoadError(err instanceof TypeError
+          ? "Cannot reach the report service. Check that the API is running, then refresh."
+          : "Could not load reports. Try refreshing the list.");
       }
     } finally {
       setLoading(false);
@@ -207,30 +213,30 @@ function ReportsHistory() {
     switch (status) {
       case "COMPLETED":
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">
+            <CheckCircle2 className="w-3 h-3 text-emerald-700" />
             COMPLETED
           </span>
         );
       case "PROCESSING":
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
-            <Loader2 className="w-3 h-3 text-amber-400 animate-spin" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-700 border border-amber-500/20">
+            <Loader2 className="w-3 h-3 text-amber-700 animate-spin" />
             PROCESSING
           </span>
         );
       case "FAILED":
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-400 border border-rose-500/20">
-            <AlertCircle className="w-3 h-3 text-rose-400" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-700 border border-rose-500/20">
+            <AlertCircle className="w-3 h-3 text-rose-700" />
             FAILED
           </span>
         );
       case "QUEUED":
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20">
-            <Clock className="w-3 h-3 text-blue-400" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-500/10 text-blue-700 border border-blue-500/20">
+            <Clock className="w-3 h-3 text-blue-700" />
             QUEUED
           </span>
         );
@@ -275,7 +281,7 @@ function ReportsHistory() {
     return pages.map((p, idx) => {
       if (p === "...") {
         return (
-          <span key={`ellipsis-${idx}`} className="px-1.5 py-1 text-xs text-zinc-500 select-none">
+          <span key={`ellipsis-${idx}`} className="px-1.5 py-1 text-xs text-slate-500 select-none">
             …
           </span>
         );
@@ -289,8 +295,8 @@ function ReportsHistory() {
           onClick={() => handlePageChange(pageNum)}
           className={`h-8 min-w-[32px] px-2 rounded-lg text-xs font-medium select-none transition-all duration-200 ${
             isActive
-              ? "bg-white text-black font-semibold shadow-[0_0_15px_rgba(255,255,255,0.25)] scale-105 cursor-default"
-              : "cursor-pointer text-zinc-400 hover:text-white hover:bg-white/10 hover:border-white/15 border border-transparent hover:scale-105 active:scale-95"
+              ? "bg-blue-50 text-blue-700 font-semibold cursor-default"
+              : "cursor-pointer text-slate-600 hover:text-blue-700 hover:bg-slate-100 hover:border-white/15 border border-transparent hover:scale-105 active:scale-95"
           }`}
           aria-label={`Go to page ${pageNum}`}
           aria-current={isActive ? "page" : undefined}
@@ -302,19 +308,19 @@ function ReportsHistory() {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
+    <div className={styles.workspace}>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className={styles.heading}>
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-white mb-1">Reports History</h1>
-          <p className="text-sm text-muted-foreground">View and manage previously generated reports.</p>
+          <h1>Reports</h1>
+          <p>Manage generated reports and their status.</p>
         </div>
         <Button
           variant="outline"
           size="sm"
           onClick={fetchReports}
           disabled={loading}
-          className="border-white/10 bg-white/5 text-zinc-200 hover:bg-white/10 hover:text-white transition-colors"
+          className="border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 hover:text-blue-700 transition-colors"
         >
           <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           Refresh
@@ -322,23 +328,23 @@ function ReportsHistory() {
       </div>
 
       {/* Modern Filter Toolbar */}
-      <div className="rounded-2xl border border-white/10 bg-black/40 p-3.5 backdrop-blur-xl shadow-xl space-y-3">
+      <div className={styles.filters}>
         {/* Row 1: Search & Status Dropdown */}
         <div className="flex flex-col sm:flex-row gap-2.5">
           {/* Search Box */}
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
             <input
               type="text"
               placeholder="Search reports..."
               value={search}
               onChange={(e) => handleSearchChange(e.target.value)}
-              className="w-full bg-white/[0.04] border border-white/10 rounded-xl pl-9 pr-9 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-9 py-2 text-sm text-slate-900 placeholder-slate-600 focus:outline-none focus:ring-1 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all"
             />
             {search && (
               <button
                 onClick={() => handleSearchChange("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 hover:text-blue-700"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -350,22 +356,22 @@ function ReportsHistory() {
             <select
               value={statusFilter}
               onChange={(e) => handleStatusChange(e.target.value)}
-              className="w-full appearance-none bg-white/[0.04] border border-white/10 rounded-xl px-3.5 py-2 text-sm text-zinc-200 focus:outline-none focus:ring-1 focus:ring-blue-500/50 cursor-pointer transition-all pr-8"
+              className="w-full appearance-none bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500/50 cursor-pointer transition-all pr-8"
             >
-              <option value="ALL" className="bg-zinc-900 text-white">All statuses</option>
-              <option value="COMPLETED" className="bg-zinc-900 text-white">Completed</option>
-              <option value="PROCESSING" className="bg-zinc-900 text-white">Processing</option>
-              <option value="QUEUED" className="bg-zinc-900 text-white">Queued</option>
-              <option value="FAILED" className="bg-zinc-900 text-white">Failed</option>
+              <option value="ALL" className="bg-white text-slate-900">All statuses</option>
+              <option value="COMPLETED" className="bg-white text-slate-900">Completed</option>
+              <option value="PROCESSING" className="bg-white text-slate-900">Processing</option>
+              <option value="QUEUED" className="bg-white text-slate-900">Queued</option>
+              <option value="FAILED" className="bg-white text-slate-900">Failed</option>
             </select>
-            <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 text-xs">
+            <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 text-xs">
               ▾
             </div>
           </div>
         </div>
 
         {/* Row 2: Date Range Filter & Sort Filter */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-white/5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-slate-100">
           {/* Date Range Popover Button */}
           <div className="relative" ref={datePickerRef}>
             <button
@@ -375,31 +381,31 @@ function ReportsHistory() {
                 setShowDatePicker(!showDatePicker);
               }}
               className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all ${fromDate || toDate
-                ? "bg-blue-500/10 border-blue-500/30 text-blue-300"
-                : "bg-white/[0.04] border-white/10 text-zinc-300 hover:bg-white/[0.08]"
+                ? "bg-blue-500/10 border-blue-500/30 text-blue-700"
+                : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
                 }`}
             >
-              <Calendar className="h-3.5 w-3.5 text-zinc-400" />
+              <Calendar className="h-3.5 w-3.5 text-slate-600" />
               <span>
                 {fromDate || toDate
                   ? `${fromDate || "Start"} → ${toDate || "End"}`
                   : "Date range"}
               </span>
-              <span className="text-zinc-500 text-[10px]">▾</span>
+              <span className="text-slate-500 text-[10px]">▾</span>
             </button>
 
             {/* Date Picker Popover */}
             {showDatePicker && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute left-0 top-full mt-2 z-50 w-72 rounded-xl border border-white/10 bg-zinc-950 p-4 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 space-y-3"
+                className="absolute left-0 top-full mt-2 z-50 w-72 rounded-xl border border-slate-200 bg-white p-4 shadow-md     space-y-3"
               >
-                <div className="flex items-center justify-between pb-2 border-b border-white/10">
-                  <span className="text-xs font-semibold text-white">Filter by Creation Date</span>
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                  <span className="text-xs font-semibold text-slate-900">Filter by Creation Date</span>
                   {(fromDate || toDate) && (
                     <button
                       onClick={handleClearDateFilter}
-                      className="text-[11px] text-zinc-400 hover:text-white transition-colors"
+                      className="text-[11px] text-slate-600 hover:text-blue-700 transition-colors"
                     >
                       Clear
                     </button>
@@ -408,7 +414,7 @@ function ReportsHistory() {
 
                 <div className="space-y-2">
                   <div>
-                    <label className="text-[11px] text-zinc-400 block mb-1">From Date</label>
+                    <label className="text-[11px] text-slate-600 block mb-1">From Date</label>
                     <input
                       type="date"
                       value={fromDate}
@@ -416,11 +422,11 @@ function ReportsHistory() {
                         setFromDate(e.target.value);
                         resetPageToFirst();
                       }}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-zinc-400 block mb-1">To Date</label>
+                    <label className="text-[11px] text-slate-600 block mb-1">To Date</label>
                     <input
                       type="date"
                       value={toDate}
@@ -428,7 +434,7 @@ function ReportsHistory() {
                         setToDate(e.target.value);
                         resetPageToFirst();
                       }}
-                      className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500"
                     />
                   </div>
                 </div>
@@ -452,12 +458,12 @@ function ReportsHistory() {
               <select
                 value={sortOrder}
                 onChange={(e) => handleSortChange(e.target.value as "newest" | "oldest")}
-                className="appearance-none bg-white/[0.04] border border-white/10 rounded-xl px-3 py-1.5 text-xs font-medium text-zinc-300 focus:outline-none focus:ring-1 focus:ring-blue-500/50 cursor-pointer pr-7 transition-all"
+                className="appearance-none bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500/50 cursor-pointer pr-7 transition-all"
               >
-                <option value="newest" className="bg-zinc-900 text-white">Newest first</option>
-                <option value="oldest" className="bg-zinc-900 text-white">Oldest first</option>
+                <option value="newest" className="bg-white text-slate-900">Newest first</option>
+                <option value="oldest" className="bg-white text-slate-900">Oldest first</option>
               </select>
-              <div className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 text-[10px]">
+              <div className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-600 text-[10px]">
                 ▾
               </div>
             </div>
@@ -466,30 +472,32 @@ function ReportsHistory() {
       </div>
 
       {/* Reports List Card */}
-      <Card className="border-white/10 bg-black/40 backdrop-blur-xl overflow-hidden shadow-2xl">
+      {loadError && <div role="alert" className={styles.loadError}>{loadError} <button onClick={fetchReports}>Retry</button></div>}
+      <Card className={styles.reportList}>
         <CardContent className="p-0">
+          {!loading && reports.length > 0 && <div className={styles.tableHead} aria-hidden="true"><span>Report</span><span>Status</span><span>Created</span><span /></div>}
           {loading ? (
             <div className="divide-y divide-white/5" role="status" aria-label="Loading reports">
               {Array.from({ length: 5 }, (_, idx) => (
                 <div key={idx} className="flex items-center justify-between p-4 px-6 animate-pulse">
                   <div className="space-y-2.5">
                     <div className="flex items-center gap-3">
-                      <div className="h-4 w-36 rounded-md bg-white/10" />
-                      <div className="h-5 w-20 rounded-full bg-white/10" />
+                      <div className="h-4 w-36 rounded-md bg-slate-100" />
+                      <div className="h-5 w-20 rounded-full bg-slate-100" />
                     </div>
-                    <div className="h-3 w-48 rounded bg-white/[0.06]" />
+                    <div className="h-3 w-48 rounded bg-slate-100" />
                   </div>
-                  <div className="h-5 w-5 rounded bg-white/[0.06]" />
+                  <div className="h-5 w-5 rounded bg-slate-100" />
                 </div>
               ))}
             </div>
           ) : reports.length === 0 ? (
             <div className="p-16 text-center text-muted-foreground flex flex-col items-center">
-              <div className="w-12 h-12 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-3">
-                <FileText className="h-6 w-6 text-zinc-400" />
+              <div className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center mb-3">
+                <FileText className="h-6 w-6 text-slate-600" />
               </div>
-              <p className="text-white font-medium text-base">No reports found</p>
-              <p className="text-xs text-zinc-400 mt-1 max-w-sm">
+              <p className="text-slate-900 font-medium text-base">No reports found</p>
+              <p className="text-xs text-slate-600 mt-1 max-w-sm">
                 {search || statusFilter !== "ALL" || fromDate || toDate
                   ? "No reports match your active filter criteria. Try clearing some filters."
                   : "Generate your first report from the dashboard to see it here."}
@@ -505,7 +513,7 @@ function ReportsHistory() {
                     setToDate("");
                     resetPageToFirst();
                   }}
-                  className="mt-4 border-white/10 text-xs"
+                  className="mt-4 border-slate-200 text-xs"
                 >
                   Reset all filters
                 </Button>
@@ -516,19 +524,17 @@ function ReportsHistory() {
               {reports.map((report) => (
                 <div
                   key={report.id}
-                  className="relative flex items-center justify-between p-4 px-5 hover:bg-white/[0.03] transition-colors group cursor-pointer"
-                  onClick={() => router.push(`/reports/${report.id}`)}
+                  className={styles.reportRow}
                 >
                   {/* Left Column: Title, Badge, Dates */}
-                  <div className="space-y-1.5 min-w-0 pr-4">
+                  <div className={styles.reportName}>
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="font-semibold text-sm text-white tracking-wide">
-                        {report.reportType.replace(/_/g, " ")}
-                      </span>
-                      {getStatusBadge(report.status)}
+                      <Link href={`/reports/${report.id}`} className="font-semibold text-sm text-slate-900">
+                        {report.reportType.toLowerCase().replace(/_/g, " ").replace(/^./, c => c.toUpperCase())}
+                      </Link>
                       {report.status === "FAILED" && report.errorMessage && (
                         <span
-                          className="text-xs text-rose-400/90 max-w-xs truncate"
+                          className="text-xs text-rose-700/90 max-w-xs truncate"
                           title={report.errorMessage}
                         >
                           {report.errorMessage}
@@ -537,24 +543,14 @@ function ReportsHistory() {
                     </div>
 
                     {/* Clean Dates with proper ' · ' separator (eliminating any 'ò' artifact) */}
-                    <p className="text-xs text-zinc-400 flex flex-wrap items-center gap-1.5">
-                      <span>{formatDateTime(report.createdAt)}</span>
-                      {report.completedAt && (
-                        <>
-                          <span className="text-zinc-600">·</span>
-                          <span className="text-zinc-500">
-                            Completed: {formatDateTime(report.completedAt)}
-                          </span>
-                        </>
-                      )}
+                    <p className="text-xs text-slate-600 flex flex-wrap items-center gap-1.5">
                       {report.dataset?.name && (
-                        <>
-                          <span className="text-zinc-600">·</span>
-                          <span className="text-zinc-500">{report.dataset.name}</span>
-                        </>
+                        <span className="text-slate-500">{report.dataset.name}</span>
                       )}
                     </p>
                   </div>
+                  <div>{getStatusBadge(report.status)}</div>
+                  <time className={styles.reportDate} dateTime={report.createdAt}>{formatDateTime(report.createdAt)}</time>
 
                   {/* Right Actions: '···' Menu + Chevron */}
                   <div
@@ -569,7 +565,7 @@ function ReportsHistory() {
                           e.stopPropagation();
                           setOpenMenuId(openMenuId === report.id ? null : report.id);
                         }}
-                        className="h-8 w-8 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition-colors"
+                        className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-600 hover:text-blue-700 hover:bg-slate-100 transition-colors"
                         title="Actions"
                         aria-label="Actions menu"
                       >
@@ -580,7 +576,7 @@ function ReportsHistory() {
                       {openMenuId === report.id && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="absolute right-0 top-full mt-1.5 z-50 w-44 rounded-xl border border-white/10 bg-zinc-950 p-1 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95"
+                          className="absolute right-0 top-full mt-1.5 z-50 w-44 rounded-xl border border-slate-200 bg-white p-1 shadow-md    "
                         >
                           <button
                             type="button"
@@ -588,13 +584,13 @@ function ReportsHistory() {
                               setOpenMenuId(null);
                               router.push(`/reports/${report.id}`);
                             }}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-zinc-300 hover:text-white hover:bg-white/10 transition-colors text-left"
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-slate-700 hover:text-blue-700 hover:bg-slate-100 transition-colors text-left"
                           >
-                            <FileText className="h-3.5 w-3.5 text-zinc-400" />
+                            <FileText className="h-3.5 w-3.5 text-slate-600" />
                             View details
                           </button>
 
-                          <div className="my-1 border-t border-white/5" />
+                          <div className="my-1 border-t border-slate-100" />
 
                           <button
                             type="button"
@@ -602,9 +598,9 @@ function ReportsHistory() {
                               setOpenMenuId(null);
                               setReportToDelete(report);
                             }}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors text-left"
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-rose-700 hover:text-rose-800 hover:bg-rose-50 transition-colors text-left"
                           >
-                            <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                            <Trash2 className="h-3.5 w-3.5 text-rose-700" />
                             Delete report
                           </button>
                         </div>
@@ -615,7 +611,7 @@ function ReportsHistory() {
                     <button
                       type="button"
                       onClick={() => router.push(`/reports/${report.id}`)}
-                      className="h-8 w-8 rounded-lg flex items-center justify-center text-zinc-500 group-hover:text-zinc-200 transition-colors"
+                      className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 group-hover:text-blue-700 transition-colors"
                       aria-label="View report"
                     >
                       <ChevronRight className="h-4 w-4" />
@@ -628,14 +624,14 @@ function ReportsHistory() {
 
           {/* Numbered Pagination Toolbar */}
           {!loading && total > 0 && (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 px-5 border-t border-white/5 bg-white/[0.01]">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 px-5 border-t border-slate-100 bg-slate-50">
               {/* Left: Summary text */}
-              <div className="text-xs text-zinc-400">
+              <div className="text-xs text-slate-600">
                 Showing{" "}
-                <span className="font-semibold text-white">
+                <span className="font-semibold text-slate-900">
                   {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)}
                 </span>{" "}
-                of <span className="font-semibold text-white">{total}</span> reports
+                of <span className="font-semibold text-slate-900">{total}</span> reports
               </div>
 
               {/* Right: Numbered Pagination Controls & Page Size */}
@@ -645,10 +641,10 @@ function ReportsHistory() {
                   type="button"
                   disabled={page <= 1}
                   onClick={() => handlePageChange(page - 1)}
-                  className={`group relative h-8 w-8 rounded-lg flex items-center justify-center border border-white/10 transition-all duration-200 select-none ${
+                  className={`group relative h-8 w-8 rounded-lg flex items-center justify-center border border-slate-200 transition-all duration-200 select-none ${
                     page <= 1
-                      ? "opacity-30 cursor-not-allowed bg-white/[0.02] text-zinc-600"
-                      : "cursor-pointer bg-white/[0.04] text-zinc-300 hover:text-white hover:bg-white/10 hover:border-white/20 hover:scale-110 active:scale-90 hover:shadow-[0_0_12px_rgba(255,255,255,0.12)]"
+                      ? "opacity-30 cursor-not-allowed bg-slate-50 text-slate-400"
+                      : "cursor-pointer bg-slate-50 text-slate-700 hover:text-blue-700 hover:bg-slate-100 hover:border-slate-300 "
                   }`}
                   aria-label="Previous page"
                   title="Previous page"
@@ -664,10 +660,10 @@ function ReportsHistory() {
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() => handlePageChange(page + 1)}
-                  className={`group relative h-8 w-8 rounded-lg flex items-center justify-center border border-white/10 transition-all duration-200 select-none ${
+                  className={`group relative h-8 w-8 rounded-lg flex items-center justify-center border border-slate-200 transition-all duration-200 select-none ${
                     page >= totalPages
-                      ? "opacity-30 cursor-not-allowed bg-white/[0.02] text-zinc-600"
-                      : "cursor-pointer bg-white/[0.04] text-zinc-300 hover:text-white hover:bg-white/10 hover:border-white/20 hover:scale-110 active:scale-90 hover:shadow-[0_0_12px_rgba(255,255,255,0.12)]"
+                      ? "opacity-30 cursor-not-allowed bg-slate-50 text-slate-400"
+                      : "cursor-pointer bg-slate-50 text-slate-700 hover:text-blue-700 hover:bg-slate-100 hover:border-slate-300 "
                   }`}
                   aria-label="Next page"
                   title="Next page"
@@ -683,13 +679,13 @@ function ReportsHistory() {
                       setPageSize(Number(e.target.value));
                       handlePageChange(1);
                     }}
-                    className="appearance-none bg-white/[0.04] border border-white/10 rounded-lg pl-2 pr-6 py-1 text-xs text-zinc-300 focus:outline-none cursor-pointer hover:bg-white/[0.08] transition-colors"
+                    className="appearance-none bg-slate-50 border border-slate-200 rounded-lg pl-2 pr-6 py-1 text-xs text-slate-700 focus:outline-none cursor-pointer hover:bg-slate-100 transition-colors"
                   >
-                    <option value={20} className="bg-zinc-900 text-white">20 / page</option>
-                    <option value={50} className="bg-zinc-900 text-white">50 / page</option>
-                    <option value={100} className="bg-zinc-900 text-white">100 / page</option>
+                    <option value={20} className="bg-white text-slate-900">20 / page</option>
+                    <option value={50} className="bg-white text-slate-900">50 / page</option>
+                    <option value={100} className="bg-white text-slate-900">100 / page</option>
                   </select>
-                  <div className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 text-[9px]">
+                  <div className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 text-[9px]">
                     ▾
                   </div>
                 </div>
@@ -701,30 +697,30 @@ function ReportsHistory() {
 
       {/* Accidental Deletion Confirmation Modal */}
       {reportToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4   duration-200">
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-white/10 bg-zinc-950 p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200"
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-md space-y-4   duration-200"
           >
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-700">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base font-semibold text-white">Delete Report?</h3>
-                <p className="text-xs text-zinc-400">
+                <h3 className="text-base font-semibold text-slate-900">Delete Report?</h3>
+                <p className="text-xs text-slate-600">
                   {reportToDelete.reportType.replace(/_/g, " ")} · {formatDateTime(reportToDelete.createdAt)}
                 </p>
               </div>
             </div>
 
-            <p className="text-sm text-zinc-300 leading-relaxed">
+            <p className="text-sm text-slate-700 leading-relaxed">
               Are you sure you want to delete this report? This will permanently delete the report
               data and its generated PDF artifact from storage. This action cannot be undone.
             </p>
 
             {deleteError && (
-              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-400">
+              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-700">
                 {deleteError}
               </div>
             )}
@@ -735,7 +731,7 @@ function ReportsHistory() {
                 size="sm"
                 onClick={() => setReportToDelete(null)}
                 disabled={isDeleting}
-                className="border-white/10 text-zinc-300 hover:bg-white/10 hover:text-white"
+                className="border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-blue-700"
               >
                 Cancel
               </Button>

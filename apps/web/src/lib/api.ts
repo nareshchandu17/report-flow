@@ -551,9 +551,13 @@ export const api = {
     return window.URL.createObjectURL(blob);
   },
 
-  getBuilderPreview: async (datasetId: string, templateId?: string): Promise<ReportAnalyticsData> => {
+  getBuilderPreview: async (datasetId: string, templateId?: string, range?: { fromDate: string; toDate: string }): Promise<ReportAnalyticsData> => {
     const params = new URLSearchParams({ datasetId });
     if (templateId) params.append('templateId', templateId);
+    if (range) {
+      params.append('fromDate', range.fromDate);
+      params.append('toDate', range.toDate);
+    }
     const res = await fetch(`${API_BASE_URL}/reports/preview?${params.toString()}`, {
       headers: getAuthHeaders()
     });

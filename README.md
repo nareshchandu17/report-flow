@@ -1,5 +1,25 @@
 # ReportFlow
 
+**A background reporting engine for turning large CSV datasets into branded PDF documents.**
+
+[Source](https://github.com/nareshchandu17/report-flow) · [Architecture](#architecture) · [Benchmarks](#performance-benchmarks) · [Local setup](#getting-started)
+
+## Project at a glance
+
+| 10,000 rows | 500 rows | 655 ms | +3.69 MB |
+|---|---|---|---|
+| End-to-end benchmark input | Cursor batch size | Warm background processing | Standalone peak heap delta |
+
+These figures come from the recorded benchmark runs below. Results depend on hardware, input and runtime conditions.
+
+## Design direction
+
+The public showcase at `/` introduces the project. The application dashboard lives at `/dashboard` and the report editor at `/builder`.
+
+The showcase uses an original document illustration, an animated sheet assembly and a restrained editorial layout. References include [ORDOO on Framer](https://framer.com/marketplace/templates/ordoo) for technical typography, [ZYPHRA](https://framer.com/marketplace/templates/zyphra) for developer-facing proof points, [Averi’s Awwwards-recognized case study](https://bybrightstudios.com/case-study/averi-ai) for narrative motion, and [Vercel](https://vercel.com/) for product-led demonstrations.
+
+PageSpeed scores require a deployed URL and a measured run. No production score is claimed here.
+
 Background PDF report generator with dynamic CSV ingestion, automatic schema inference, custom formula metrics, drag-and-drop report builder, and cursor-based streaming — built with Node.js, Express, BullMQ, Redis, Prisma, and Next.js.
 
 <p align="left">

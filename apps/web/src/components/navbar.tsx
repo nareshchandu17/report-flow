@@ -39,9 +39,10 @@ export function Navbar() {
             {!isLoginPage && (
               <nav className="flex items-center gap-1.5 text-sm font-medium">
                 <Link
-                  href="/"
+                  href="/dashboard"
+                  aria-current={pathname === "/dashboard" ? "page" : undefined}
                   className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all duration-200 ${
-                    pathname === "/"
+                    pathname === "/dashboard"
                       ? "text-white bg-white/10 font-semibold shadow-sm border border-white/10"
                       : "text-zinc-400 hover:text-white hover:bg-white/5"
                   }`}
@@ -51,6 +52,7 @@ export function Navbar() {
                 </Link>
                 <Link
                   href="/reports"
+                  aria-current={pathname.startsWith("/reports") ? "page" : undefined}
                   className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all duration-200 ${
                     pathname.startsWith("/reports")
                       ? "text-white bg-white/10 font-semibold shadow-sm border border-white/10"
@@ -62,6 +64,7 @@ export function Navbar() {
                 </Link>
                 <Link
                   href="/builder"
+                  aria-current={pathname.startsWith("/builder") ? "page" : undefined}
                   className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all duration-200 ${
                     pathname.startsWith("/builder")
                       ? "text-white bg-white/10 font-semibold shadow-sm border border-white/10"

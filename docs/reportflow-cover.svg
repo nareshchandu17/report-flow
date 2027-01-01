@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600">
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#f5f3ee"/><stop offset="1" stop-color="#bdccef"/></linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#7386b2" stroke-opacity=".18"/></pattern>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h960v600H0z"/><path fill="url(#grid)" d="M0 0h960v600H0z"/>
+  <g transform="translate(320 70) rotate(-8 180 220)">
+    <rect x="20" y="22" width="360" height="450" rx="8" fill="#879ed6"/>
+    <rect x="10" y="11" width="360" height="450" rx="8" fill="#cbd7f1"/>
+    <rect width="360" height="450" rx="8" fill="#fff" stroke="#b9c8e4"/>
+    <rect x="28" y="28" width="25" height="25" rx="5" fill="#3159e9"/>
+    <text x="36" y="46" font-family="sans-serif" font-size="16" fill="white">R</text>
+    <text x="64" y="45" font-family="monospace" font-size="10" fill="#526382">REPORTFLOW</text>
+    <text x="28" y="100" font-family="sans-serif" font-weight="bold" font-size="30" fill="#202b40">Revenue report</text>
+    <text x="28" y="124" font-family="sans-serif" font-size="13" fill="#59677d">Performance summary</text>
+    <path d="M28 150h304 M28 195h304 M28 240h304 M28 285h304" stroke="#dce3f0" stroke-dasharray="3 4"/>
+    <path d="M28 280l38-20 32 8 34-40 34 12 35-37 34 14 32-42 33 10 32-32v135H28z" fill="#e4eaff"/>
+    <path d="M28 280l38-20 32 8 34-40 34 12 35-37 34 14 32-42 33 10 32-32" fill="none" stroke="#4667ed" stroke-width="4"/>
+    <path d="M28 325h304 M28 345h245 M28 365h190 M28 415h304" stroke="#dce3f0" stroke-width="6" stroke-linecap="round"/>
+  </g>
+  <text x="26" y="570" font-family="monospace" font-size="13" fill="#465775">REPORTFLOW / DOCUMENT PIPELINE</text>
+</svg>

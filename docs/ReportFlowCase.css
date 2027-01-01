@@ -1,0 +1,18 @@
+.rf-case { background: #f5f3ee; color: #1c211f; min-height: 100vh; padding: clamp(20px, 5vw, 80px); font-family: inherit; }
+.rf-case header, .rf-case-hero, .rf-case-stats, .rf-case-architecture, .rf-case-notes { max-width: 1300px; margin-inline: auto; }
+.rf-case header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 22px; border-bottom: 1px solid #d9d9d1; }
+.rf-case button, .rf-case a { cursor: pointer; color: #263c9e; font-weight: 600; }
+.rf-case small, .rf-case header span { color: #465775; font: 600 11px ui-monospace, monospace; letter-spacing: .1em; }
+.rf-case-hero { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 40px; padding-block: 60px; }
+.rf-case h1 { font-size: clamp(52px, 8vw, 120px); letter-spacing: -.075em; line-height: 1; font-weight: 700; margin: 16px 0; }
+.rf-case h1 span { color: #3159e9; }
+.rf-case p { color: #565e5a; line-height: 1.6; max-width: 600px; }
+.rf-case-hero p { font-size: clamp(16px, 1.6vw, 23px); margin-bottom: 22px; }
+.rf-case-hero img { width: 100%; border-radius: 16px; border: 1px solid #cbd4e5; }
+.rf-case-stats, .rf-case-architecture > div { display: grid; grid-template-columns: repeat(4,1fr); gap: 20px; border-top: 1px solid #d9d9d1; padding-block: 22px; }
+.rf-case-stats div { display: grid; gap: 4px; }.rf-case-stats strong { font-size: clamp(24px, 3vw, 42px); letter-spacing: -.05em; }.rf-case-stats span { color: #565e5a; font-size: 13px; }
+.rf-case-architecture, .rf-case-notes { padding-block: 50px; }
+.rf-case h2 { font-size: clamp(30px, 4vw, 60px); letter-spacing: -.055em; font-weight: 700; margin: 12px 0 24px; }
+.rf-case h3 { font-size: 20px; font-weight: 650; margin: 10px 0; }
+.rf-case-notes { border-top: 1px solid #d9d9d1; }.rf-case-notes button { margin-top: 20px; }
+@media(max-width: 750px) { .rf-case-hero { grid-template-columns: 1fr; padding-block: 30px; }.rf-case-stats, .rf-case-architecture > div { grid-template-columns: repeat(2,1fr); } }

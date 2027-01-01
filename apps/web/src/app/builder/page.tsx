@@ -18,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import styles from "../workspace.module.css";
 import {
   GripVertical,
   ArrowUp,
@@ -32,6 +33,11 @@ import {
   Upload,
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  Layers3,
+  Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -99,8 +105,30 @@ function fmtCurrency(val: number, currency = "USD") {
   return `${sym[currency] || `${currency} `}${val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function luminance(hex: string) {
+  const match = /^#([\da-f]{6})$/i.exec(hex);
+  if (!match) return 0;
+  const rgb = [0, 2, 4].map(offset => {
+    const value = parseInt(match[1].slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+
+function textOnColor(hex: string) {
+  const light = luminance(hex);
+  return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? "#000000" : "#FFFFFF";
+}
+
+function colorOnWhite(hex: string) {
+  return 1.05 / (luminance(hex) + 0.05) >= 4.5 ? hex : "#17212F";
+}
+
 export default function ReportBuilderPage() {
   const router = useRouter();
+  const [inspectorTab, setInspectorTab] = useState<"layout" | "branding">("layout");
+  const [selectedWidget, setSelectedWidget] = useState("w-kpi");
+  const [focusPreview, setFocusPreview] = useState(false);
   const [datasets, setDatasets] = useState<Dataset[]>([]);
   const [hasDynamicDatasets, setHasDynamicDatasets] = useState(false);
   const [selectedDatasetId, setSelectedDatasetId] = useState<string>("");
@@ -210,6 +238,7 @@ export default function ReportBuilderPage() {
       config: type === "top_orders_table" ? { limit: 10 } : type === "executive_notes" ? { text: "Add summary notes here." } : type === "revenue_trend_chart" ? { chartStyle: "area" } : undefined,
     };
     setLayout((prev) => ({ ...prev, widgets: [...prev.widgets, newWidget] }));
+    setSelectedWidget(newWidget.id);
   };
 
   const removeWidget = (id: string) => {
@@ -328,20 +357,19 @@ export default function ReportBuilderPage() {
       : "font-sans";
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className={styles.workspace}>
       {/* Top Action Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className={styles.heading}>
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Custom Report Builder</h1>
-          <p className="text-sm text-zinc-400">
-            Arrange widgets, customize themes & branding, preview live data, and export branded PDFs.
-          </p>
+          <h1>Report builder</h1>
+          <p>Arrange your report and preview the branded PDF.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select
+            aria-label="Dataset"
             value={selectedDatasetId}
             onChange={(e) => setSelectedDatasetId(e.target.value)}
-            className="h-9 bg-zinc-900 border border-white/15 rounded-lg px-3 text-xs text-white"
+            className="h-9 bg-white border border-slate-200 rounded-lg px-3 text-xs text-slate-900"
           >
             {datasets.length === 0 && <option value="">No datasets</option>}
             {datasets.map((ds) => (
@@ -352,9 +380,10 @@ export default function ReportBuilderPage() {
           </select>
 
           <select
+            aria-label="Saved template"
             value={selectedTemplateId}
             onChange={(e) => handleLoadTemplate(e.target.value)}
-            className="h-9 bg-zinc-900 border border-white/15 rounded-lg px-3 text-xs text-white"
+            className="h-9 bg-white border border-slate-200 rounded-lg px-3 text-xs text-slate-900"
           >
             <option value="">Load saved template…</option>
             {templates.map((t) => (
@@ -364,7 +393,7 @@ export default function ReportBuilderPage() {
             ))}
           </select>
 
-          <Button size="sm" variant="outline" onClick={handleSaveTemplate} disabled={isSaving} className="border-white/15 text-zinc-200">
+          <Button size="sm" variant="outline" onClick={handleSaveTemplate} disabled={isSaving} className="border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900">
             {isSaving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1.5 h-3.5 w-3.5" />}
             Save Template
           </Button>
@@ -387,8 +416,8 @@ export default function ReportBuilderPage() {
         <div
           className={`p-3 rounded-lg border text-xs flex items-center gap-2 ${
             statusMsg.type === "error"
-              ? "bg-red-500/10 border-red-500/30 text-red-400"
-              : "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+              ? "bg-red-50 border-red-200 text-red-800"
+              : "bg-emerald-50 border-emerald-200 text-emerald-800"
           }`}
         >
           {statusMsg.type === "error" ? <AlertCircle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
@@ -397,56 +426,70 @@ export default function ReportBuilderPage() {
       )}
 
       {/* 3-Panel Builder Grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div className={`${styles.builderGrid} ${focusPreview ? styles.focusGrid : ""}`}>
+        {!focusPreview && <div className={styles.inspectorTabs} aria-label="Inspector">
+          <button type="button" aria-pressed={inspectorTab === "layout"} onClick={() => setInspectorTab("layout")}><Layers3 size={16} /> Layout</button>
+          <button type="button" aria-pressed={inspectorTab === "branding"} onClick={() => setInspectorTab("branding")}><Palette size={16} /> Branding</button>
+          <span className={styles.tabIndicator} data-active={inspectorTab} />
+        </div>}
         {/* Panel 1: Widget Palette & Drag-and-Drop List */}
-        <Card className="xl:col-span-3 bg-zinc-900/60 border-white/10">
+        <Card className={`${styles.editorPanel} ${styles.inspectorBody}`} hidden={focusPreview || inspectorTab !== "layout"}>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm text-white">Widgets (Drag to Reorder)</CardTitle>
+            <CardTitle className="text-sm text-slate-900">Report sections</CardTitle>
+            <p className={styles.panelHint}>Select a section to edit its settings.</p>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-2">
               {layout.widgets.map((w, idx) => (
                 <div
                   key={w.id}
-                  draggable
                   onDragStart={() => setDragIndex(idx)}
+                  onDragEnd={() => setDragIndex(null)}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={() => {
                     if (dragIndex !== null) moveWidget(dragIndex, idx);
                     setDragIndex(null);
                   }}
-                  className="p-2.5 rounded-lg bg-zinc-800/70 border border-white/10 space-y-2 cursor-move"
+                  className={`${styles.widgetRow} ${selectedWidget === w.id ? styles.widgetSelected : ""}`}
                 >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <GripVertical className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
+                  <button type="button" draggable className={styles.widgetTrigger} aria-expanded={selectedWidget === w.id}
+                    onClick={() => setSelectedWidget(selectedWidget === w.id ? "" : w.id)}>
+                    <GripVertical size={15} className={styles.grip} />
+                    <span>{w.title || WIDGET_LABELS[w.type]}</span>
+                    <ChevronDown size={15} className={styles.chevron} />
+                  </button>
+                  {selectedWidget === w.id && <div className={styles.widgetDetails}>
+                  <div className={styles.widgetControls}>
+                    <div className={styles.titleField}>
+                      <label>Section title</label>
                       <Input
+                        aria-label="Section title"
                         value={w.title}
                         onChange={(e) => updateWidget(w.id, { title: e.target.value })}
-                        className="h-7 text-xs bg-zinc-900/80 border-zinc-700 text-white px-2"
+                        className="h-7 text-xs bg-slate-50 border-slate-200 text-slate-900 px-2"
                       />
                     </div>
                     <div className="flex items-center gap-0.5 shrink-0">
-                      <button type="button" onClick={() => moveWidget(idx, idx - 1)} className="p-1 text-zinc-400 hover:text-white" title="Move up">
+                      <button type="button" onClick={() => moveWidget(idx, idx - 1)} className="p-1 text-slate-600 hover:text-blue-700" title="Move up">
                         <ArrowUp className="h-3 w-3" />
                       </button>
-                      <button type="button" onClick={() => moveWidget(idx, idx + 1)} className="p-1 text-zinc-400 hover:text-white" title="Move down">
+                      <button type="button" onClick={() => moveWidget(idx, idx + 1)} className="p-1 text-slate-600 hover:text-blue-700" title="Move down">
                         <ArrowDown className="h-3 w-3" />
                       </button>
-                      <button type="button" onClick={() => updateWidget(w.id, { visible: !w.visible })} className="p-1 text-zinc-400 hover:text-white" title="Toggle visibility">
-                        {w.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-zinc-600" />}
+                      <button type="button" onClick={() => updateWidget(w.id, { visible: !w.visible })} className="p-1 text-slate-600 hover:text-blue-700" title="Toggle visibility">
+                        {w.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-400" />}
                       </button>
-                      <button type="button" onClick={() => removeWidget(w.id)} className="p-1 text-zinc-400 hover:text-red-400" title="Remove">
+                      <button type="button" onClick={() => removeWidget(w.id)} className="p-1 text-slate-600 hover:text-red-700" title="Remove">
                         <Trash2 className="h-3 w-3" />
                       </button>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                  <div className="flex items-center justify-between text-[10px] text-slate-600">
                     <span>{WIDGET_LABELS[w.type]}</span>
                     <button
                       type="button"
                       onClick={() => updateWidget(w.id, { colSpan: w.colSpan === 2 ? 1 : 2 })}
-                      className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-300"
+                      className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700"
                     >
                       {w.colSpan === 2 ? "2-col" : "1-col"}
                     </button>
@@ -457,11 +500,11 @@ export default function ReportBuilderPage() {
                       onChange={(e) => updateWidget(w.id, { config: { ...w.config, text: e.target.value } })}
                       rows={2}
                       placeholder="Executive summary text..."
-                      className="w-full rounded bg-zinc-900 border border-zinc-700 p-1.5 text-[11px] text-white"
+                      className="w-full rounded bg-white border border-slate-200 p-1.5 text-[11px] text-slate-900"
                     />
                   )}
                   {w.type === "top_orders_table" && (
-                    <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+                    <div className="flex items-center gap-2 text-[11px] text-slate-600">
                       <span>Rows:</span>
                       <input
                         type="number"
@@ -469,35 +512,37 @@ export default function ReportBuilderPage() {
                         max={50}
                         value={w.config?.limit ?? 10}
                         onChange={(e) => updateWidget(w.id, { config: { ...w.config, limit: Number(e.target.value) || 10 } })}
-                        className="w-14 h-6 rounded bg-zinc-900 border border-zinc-700 px-1.5 text-white"
+                        className="w-14 h-6 rounded bg-white border border-slate-200 px-1.5 text-slate-900"
                       />
                     </div>
                   )}
+                  </div>}
                 </div>
               ))}
             </div>
 
-            <div className="pt-2 border-t border-white/10 space-y-1.5">
-              <p className="text-[11px] font-medium text-zinc-400">Add Widget</p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(Object.keys(WIDGET_LABELS) as ReportWidgetType[]).map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => addWidget(type)}
-                    className="flex items-center gap-1 px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-white/10 text-[10px] text-zinc-200 truncate"
-                  >
-                    <Plus className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{WIDGET_LABELS[type]}</span>
-                  </button>
-                ))}
-              </div>
+            <div className={styles.addSection}>
+              <label htmlFor="add-section"><Plus size={14} /> Add section</label>
+              <select id="add-section" value="" onChange={e => { if (e.target.value) addWidget(e.target.value as ReportWidgetType); }}>
+                <option value="">Choose a section…</option>
+                {(Object.keys(WIDGET_LABELS) as ReportWidgetType[]).map(type => <option key={type} value={type}>{WIDGET_LABELS[type]}</option>)}
+              </select>
             </div>
           </CardContent>
         </Card>
 
         {/* Panel 2: Live Multi-Chart Preview Canvas */}
-        <div className={`xl:col-span-6 rounded-2xl bg-white text-slate-900 p-6 shadow-2xl border border-slate-200 ${fontStyle}`}>
+        <div className={styles.previewFrame}>
+          <div className={styles.previewLabel}>
+            <span className={styles.previewTitle}><span className={styles.liveDot} /> Live preview</span>
+            <div className={styles.previewTools}>
+              <span>PDF layout</span>
+              <button type="button" onClick={() => setFocusPreview(!focusPreview)} aria-label={focusPreview ? "Show editing controls" : "Focus on preview"} title={focusPreview ? "Show editing controls" : "Focus on preview"}>
+                {focusPreview ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+              </button>
+            </div>
+          </div>
+        <div className={`${styles.previewSheet} ${fontStyle}`}>
           {/* Branded Header Preview */}
           <div className="h-1.5 -mx-6 -mt-6 mb-5 rounded-t-2xl" style={{ backgroundColor: layout.theme.primaryColor }} />
           <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-200">
@@ -507,12 +552,12 @@ export default function ReportBuilderPage() {
               ) : (
                 <div
                   className="h-9 w-9 rounded-lg flex items-center justify-center text-white font-bold text-sm"
-                  style={{ backgroundColor: layout.theme.primaryColor }}
+                  style={{ backgroundColor: layout.theme.primaryColor, color: textOnColor(layout.theme.primaryColor) }}
                 >
                   {layout.branding.companyName.slice(0, 2).toUpperCase()}
                 </div>
               )}
-              <span className="text-lg font-bold" style={{ color: layout.theme.primaryColor }}>
+              <span className="text-lg font-bold" style={{ color: colorOnWhite(layout.theme.primaryColor) }}>
                 {layout.branding.companyName}
               </span>
             </div>
@@ -532,10 +577,9 @@ export default function ReportBuilderPage() {
                 .filter((w) => w.visible)
                 .map((w) => (
                   <div key={w.id} className={w.colSpan === 2 ? "col-span-2" : "col-span-2 md:col-span-1"}>
-                    <h3 className="text-xs font-bold uppercase tracking-wide mb-1.5" style={{ color: layout.theme.primaryColor }}>
+                    <h3 className="text-xs font-bold uppercase tracking-wide mb-1.5" style={{ color: colorOnWhite(layout.theme.primaryColor) }}>
                       {w.title}
                     </h3>
-                    <div className="h-0.5 w-8 mb-3" style={{ backgroundColor: layout.theme.accentColor }} />
 
                     {w.type === "kpi_summary" && analytics && (
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -544,8 +588,8 @@ export default function ReportBuilderPage() {
                           { label: "Total Orders", value: analytics.kpis.totalOrders.toLocaleString() },
                           { label: "Avg Order Value", value: fmtCurrency(analytics.kpis.avgOrderValue, analytics.currency) },
                           { label: "Completion Rate", value: `${analytics.kpis.completionRate.toFixed(1)}%` },
-                        ].map((k, i) => (
-                          <div key={k.label} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 border-l-4" style={{ borderLeftColor: i % 2 === 0 ? layout.theme.primaryColor : layout.theme.accentColor }}>
+                        ].map((k) => (
+                          <div key={k.label} className={styles.previewMetric}>
                             <p className="text-[10px] text-slate-500">{k.label}</p>
                             <p className="text-sm font-bold text-slate-900 truncate">{k.value}</p>
                           </div>
@@ -562,7 +606,7 @@ export default function ReportBuilderPage() {
                               <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                               <YAxis tick={{ fontSize: 10 }} />
                               <Tooltip />
-                              <Line type="monotone" dataKey="revenue" stroke={layout.theme.accentColor} strokeWidth={2} dot={false} />
+                              <Line type="monotone" dataKey="revenue" stroke={layout.theme.accentColor} strokeWidth={2} dot={false} isAnimationActive={false} />
                             </LineChart>
                           ) : (
                             <AreaChart data={analytics.revenueByDate}>
@@ -570,7 +614,7 @@ export default function ReportBuilderPage() {
                               <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                               <YAxis tick={{ fontSize: 10 }} />
                               <Tooltip />
-                              <Area type="monotone" dataKey="revenue" stroke={layout.theme.accentColor} fill={layout.theme.accentColor} fillOpacity={0.2} />
+                              <Area type="monotone" dataKey="revenue" stroke={layout.theme.accentColor} fill={layout.theme.accentColor} fillOpacity={0.2} isAnimationActive={false} />
                             </AreaChart>
                           )}
                         </ResponsiveContainer>
@@ -585,7 +629,7 @@ export default function ReportBuilderPage() {
                             <XAxis type="number" tick={{ fontSize: 10 }} />
                             <YAxis type="category" dataKey="category" width={70} tick={{ fontSize: 9 }} />
                             <Tooltip />
-                            <Bar dataKey="revenue" fill={layout.theme.primaryColor} radius={[0, 4, 4, 0]} />
+                            <Bar dataKey="revenue" fill={layout.theme.primaryColor} radius={[0, 4, 4, 0]} isAnimationActive={false} />
                           </BarChart>
                         </ResponsiveContainer>
                       </div>
@@ -595,7 +639,7 @@ export default function ReportBuilderPage() {
                       <div className="h-44 bg-slate-50 border border-slate-200 rounded-lg p-2">
                         <ResponsiveContainer width="100%" height="100%">
                           <PieChart>
-                            <Pie data={analytics.ordersByStatus} dataKey="count" nameKey="status" innerRadius={32} outerRadius={56}>
+                            <Pie data={analytics.ordersByStatus} dataKey="count" nameKey="status" innerRadius={32} outerRadius={56} isAnimationActive={false}>
                               {analytics.ordersByStatus.map((_, i) => (
                                 <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />
                               ))}
@@ -609,7 +653,7 @@ export default function ReportBuilderPage() {
                     {w.type === "top_orders_table" && analytics && (
                       <div className="overflow-x-auto border border-slate-200 rounded-lg">
                         <table className="w-full text-[11px]">
-                          <thead style={{ backgroundColor: layout.theme.primaryColor }} className="text-white">
+                          <thead style={{ backgroundColor: layout.theme.primaryColor, color: textOnColor(layout.theme.primaryColor) }}>
                             <tr>
                               <th className="py-1.5 px-2 text-left">Customer</th>
                               <th className="py-1.5 px-2 text-left">Date</th>
@@ -632,7 +676,7 @@ export default function ReportBuilderPage() {
                     )}
 
                     {w.type === "executive_notes" && (
-                      <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 border-l-4 text-xs text-slate-700" style={{ borderLeftColor: layout.theme.accentColor }}>
+                      <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700">
                         {w.config?.text || "No executive notes provided."}
                       </div>
                     )}
@@ -647,20 +691,21 @@ export default function ReportBuilderPage() {
             {layout.theme.showPageNumbers && "  •  Page 1 of 1"}
           </div>
         </div>
+        </div>
 
         {/* Panel 3: Theme & Branding Sidebar */}
-        <Card className="xl:col-span-3 bg-zinc-900/60 border-white/10">
+        <Card className={`${styles.editorPanel} ${styles.inspectorBody}`} hidden={focusPreview || inspectorTab !== "branding"}>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm text-white">Theme & Branding</CardTitle>
+            <CardTitle className="text-sm text-slate-900">Theme & Branding</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 text-xs">
             <div className="space-y-1.5">
-              <Label className="text-zinc-300 text-xs">Template Name</Label>
-              <Input value={templateName} onChange={(e) => setTemplateName(e.target.value)} className="h-8 bg-zinc-800 border-zinc-700 text-white text-xs" />
+              <Label className="text-slate-700 text-xs">Template Name</Label>
+              <Input value={templateName} onChange={(e) => setTemplateName(e.target.value)} className="h-8 bg-slate-50 border-slate-200 text-slate-900 text-xs" />
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-zinc-300 text-xs">Theme Preset</Label>
+              <Label className="text-slate-700 text-xs">Theme Preset</Label>
               <div className="grid grid-cols-2 gap-1.5">
                 {(Object.keys(THEME_PRESETS) as ThemePresetName[]).map((p) => (
                   <button
@@ -669,8 +714,8 @@ export default function ReportBuilderPage() {
                     onClick={() => applyPreset(p)}
                     className={`p-2 rounded-lg border text-left transition-colors ${
                       layout.theme.preset === p
-                        ? "border-blue-500 bg-blue-500/15 text-white"
-                        : "border-white/10 bg-zinc-800/70 text-zinc-300 hover:bg-zinc-800"
+                        ? "border-blue-500 bg-blue-500/15 text-slate-900"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
                     <div className="flex gap-1 mb-1">
@@ -685,7 +730,7 @@ export default function ReportBuilderPage() {
 
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label className="text-zinc-400 text-[11px]">Primary Color</Label>
+                <Label className="text-slate-600 text-[11px]">Primary Color</Label>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="color"
@@ -693,11 +738,11 @@ export default function ReportBuilderPage() {
                     onChange={(e) => setLayout((prev) => ({ ...prev, theme: { ...prev.theme, primaryColor: e.target.value.toUpperCase() } }))}
                     className="h-7 w-7 rounded bg-transparent border-0 cursor-pointer"
                   />
-                  <span className="font-mono text-[10px] text-zinc-300">{layout.theme.primaryColor}</span>
+                  <span className="font-mono text-[10px] text-slate-700">{layout.theme.primaryColor}</span>
                 </div>
               </div>
               <div className="space-y-1">
-                <Label className="text-zinc-400 text-[11px]">Accent Color</Label>
+                <Label className="text-slate-600 text-[11px]">Accent Color</Label>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="color"
@@ -705,17 +750,17 @@ export default function ReportBuilderPage() {
                     onChange={(e) => setLayout((prev) => ({ ...prev, theme: { ...prev.theme, accentColor: e.target.value.toUpperCase() } }))}
                     className="h-7 w-7 rounded bg-transparent border-0 cursor-pointer"
                   />
-                  <span className="font-mono text-[10px] text-zinc-300">{layout.theme.accentColor}</span>
+                  <span className="font-mono text-[10px] text-slate-700">{layout.theme.accentColor}</span>
                 </div>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-zinc-300 text-xs">Font Family</Label>
+              <Label className="text-slate-700 text-xs">Font Family</Label>
               <select
                 value={layout.theme.fontFamily}
                 onChange={(e) => setLayout((prev) => ({ ...prev, theme: { ...prev.theme, fontFamily: e.target.value as ReportFontFamily } }))}
-                className="w-full h-8 rounded bg-zinc-800 border border-zinc-700 px-2 text-xs text-white"
+                className="w-full h-8 rounded bg-slate-50 border border-slate-200 px-2 text-xs text-slate-900"
               >
                 <option value="Helvetica">Helvetica</option>
                 <option value="Times-Roman">Times-Roman</option>
@@ -723,7 +768,7 @@ export default function ReportBuilderPage() {
               </select>
             </div>
 
-            <label className="flex items-center gap-2 text-zinc-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={layout.theme.showPageNumbers}
@@ -732,33 +777,33 @@ export default function ReportBuilderPage() {
               <span>Show page numbers in PDF footer</span>
             </label>
 
-            <div className="pt-2 border-t border-white/10 space-y-2">
+            <div className="pt-2 border-t border-slate-200 space-y-2">
               <div className="space-y-1">
-                <Label className="text-zinc-300 text-xs">Company Name</Label>
+                <Label className="text-slate-700 text-xs">Company Name</Label>
                 <Input
                   value={layout.branding.companyName}
                   onChange={(e) => setLayout((prev) => ({ ...prev, branding: { ...prev.branding, companyName: e.target.value } }))}
-                  className="h-8 bg-zinc-800 border-zinc-700 text-white text-xs"
+                  className="h-8 bg-slate-50 border-slate-200 text-slate-900 text-xs"
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-zinc-300 text-xs">Footer Text</Label>
+                <Label className="text-slate-700 text-xs">Footer Text</Label>
                 <Input
                   value={layout.branding.footerText || ""}
                   onChange={(e) => setLayout((prev) => ({ ...prev, branding: { ...prev.branding, footerText: e.target.value } }))}
-                  className="h-8 bg-zinc-800 border-zinc-700 text-white text-xs"
+                  className="h-8 bg-slate-50 border-slate-200 text-slate-900 text-xs"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-zinc-300 text-xs">Brand Logo (PNG/JPEG, max 2 MB)</Label>
+                <Label className="text-slate-700 text-xs">Brand Logo (PNG/JPEG, max 2 MB)</Label>
                 <div className="flex items-center gap-2">
-                  <label className="flex-1 flex items-center justify-center gap-1.5 h-8 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 cursor-pointer text-zinc-200">
+                  <label className="flex-1 flex items-center justify-center gap-1.5 h-8 rounded bg-slate-50 hover:bg-slate-100 border border-slate-200 cursor-pointer text-slate-800">
                     {isUploadingLogo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
                     <span>{isUploadingLogo ? "Uploading..." : "Upload Logo"}</span>
                     <input type="file" accept="image/png,image/jpeg" onChange={handleLogoUpload} className="hidden" />
                   </label>
                   {layout.branding.logoAssetId && (
-                    <Button size="sm" variant="outline" onClick={handleDeleteLogo} className="h-8 px-2 border-red-500/30 text-red-400">
+                    <Button size="sm" variant="outline" onClick={handleDeleteLogo} className="h-8 px-2 border-red-200 bg-white text-red-700 hover:bg-red-50">
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   )}
