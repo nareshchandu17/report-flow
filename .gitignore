@@ -17,3 +17,8 @@ storage/uploads/*
 apps/worker/storage/reports/*.pdf
 docs/benchmarks/benchmark-results.json
 .playwright-mcp
+.portfolio-preview/
+portfolio-base.zip
+scripts/integrate-reportflow-portfolio.cjs
+apps/web/next-env.d.ts
+pdf-screenshot.png

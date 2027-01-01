@@ -682,6 +682,8 @@ export default function ReportBuilderPage() {
           <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-200">
             <div className="flex items-center gap-3">
               {logoPreviewUrl ? (
+                // Authenticated in-memory blob: URL preview (not eligible for next/image optimization)
+                // eslint-disable-next-line @next/next/no-img-element
                 <img src={logoPreviewUrl} alt="Brand logo" className="h-9 max-w-[120px] object-contain" />
               ) : (
                 <div

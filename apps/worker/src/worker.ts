@@ -48,12 +48,26 @@ worker.on('stalled', (jobId) => {
   console.warn(JSON.stringify({ level: 'warn', event: 'job_stalled', bullJobId: jobId }));
 });
 
-// Handle graceful shutdown
+// Handle graceful shutdown with a 10s force-exit safety timer
+let shuttingDown = false;
 const shutdown = async (signal: string) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(JSON.stringify({ level: 'info', event: 'worker_shutdown_start', signal }));
-  await worker.close().catch(() => {});
-  await queue.close().catch(() => {});
-  await prisma.$disconnect().catch(() => {});
+
+  const forceTimer = setTimeout(() => {
+    console.error(JSON.stringify({ level: 'error', event: 'worker_shutdown_forced_timeout', signal }));
+    process.exit(1);
+  }, 10_000);
+  forceTimer.unref();
+
+  try {
+    await worker.close().catch(() => {});
+    await queue.close().catch(() => {});
+    await prisma.$disconnect().catch(() => {});
+  } finally {
+    clearTimeout(forceTimer);
+  }
   process.exit(0);
 };
 
