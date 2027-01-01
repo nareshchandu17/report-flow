@@ -102,6 +102,7 @@ function fmtCurrency(val: number, currency = "USD") {
 export default function ReportBuilderPage() {
   const router = useRouter();
   const [datasets, setDatasets] = useState<Dataset[]>([]);
+  const [hasDynamicDatasets, setHasDynamicDatasets] = useState(false);
   const [selectedDatasetId, setSelectedDatasetId] = useState<string>("");
   const [templates, setTemplates] = useState<ReportTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
@@ -128,8 +129,13 @@ export default function ReportBuilderPage() {
 
     Promise.all([api.getDatasets(), api.getTemplates()])
       .then(([ds, tpls]) => {
-        setDatasets(ds);
-        if (ds.length > 0) setSelectedDatasetId(ds[0].id);
+        // The branded builder currently renders the legacy Order analytics contract.
+        // Keep dynamic CSV datasets out of this workflow until schema-aware widgets
+        // and their PDF renderer are supported end-to-end.
+        const builderDatasets = ds.filter((dataset) => dataset.schemaType !== "DYNAMIC");
+        setDatasets(builderDatasets);
+        setHasDynamicDatasets(ds.some((dataset) => dataset.schemaType === "DYNAMIC"));
+        if (builderDatasets.length > 0) setSelectedDatasetId(builderDatasets[0].id);
         setTemplates(tpls);
       })
       .catch((err) => {
@@ -369,6 +375,13 @@ export default function ReportBuilderPage() {
           </Button>
         </div>
       </div>
+
+      {hasDynamicDatasets && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          Dynamic CSV datasets are not available in the branded builder yet. This builder currently
+          supports legacy Order datasets only; use the CSV report workflow for dynamic datasets.
+        </div>
+      )}
 
       {statusMsg && (
         <div
