@@ -223,5 +223,26 @@ describe('Dataset API Tests (Dynamic CSV Ingestion)', () => {
       });
       expect(orders.length).toBe(2);
     });
+
+    it('should reject legacy order rows with invalid amount, date, or status', async () => {
+      const csvData = `date,amount,status,customerName\nnot-a-date,abc,BOGUS,John Doe`;
+
+      const response = await request(app)
+        .post('/api/datasets/create')
+        .send({
+          name: 'Bad Orders',
+          currency: 'USD',
+          csvData,
+          columnMapping: {
+            date: 'date',
+            amount: 'amount',
+            status: 'status',
+            customerName: 'customerName',
+          },
+        })
+        .expect(400);
+
+      expect(response.body.error.code).toBe('INVALID_ORDER_ROW');
+    });
   });
 });

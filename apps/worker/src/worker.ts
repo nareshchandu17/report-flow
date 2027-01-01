@@ -97,6 +97,23 @@ worker.on('stalled', (jobId) => {
   console.warn(JSON.stringify({ level: 'warn', event: 'job_stalled', bullJobId: jobId }));
 });
 
+// Periodically prune expired RevokedToken rows so PostgreSQL never accumulates stale entries
+const pruneExpiredTokens = async () => {
+  try {
+    const result = await prisma.revokedToken.deleteMany({
+      where: { expiresAt: { lt: new Date() } },
+    });
+    if (result.count > 0) {
+      console.log(JSON.stringify({ level: 'info', event: 'revoked_tokens_pruned', count: result.count }));
+    }
+  } catch (err: any) {
+    console.warn(JSON.stringify({ level: 'warn', event: 'revoked_tokens_prune_failed', error: err?.message }));
+  }
+};
+void pruneExpiredTokens();
+const pruneTimer = setInterval(pruneExpiredTokens, 24 * 60 * 60 * 1000);
+pruneTimer.unref();
+
 // Handle graceful shutdown with a 10s force-exit safety timer
 let shuttingDown = false;
 const shutdown = async (signal: string) => {

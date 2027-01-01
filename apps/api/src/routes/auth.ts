@@ -170,4 +170,20 @@ router.get('/me', authMiddleware, (req: Request, res: Response) => {
   res.json({ user: req.currentUser });
 });
 
+// DELETE /api/auth/me — permanently delete current user account and cascade all owned data
+router.delete('/me', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const userId = req.currentUser.id;
+    await prisma.$transaction([
+      prisma.revokedToken.deleteMany({ where: { userId } }),
+      prisma.user.delete({ where: { id: userId } }),
+    ]);
+    clearAuthCookie(res);
+    res.json({ success: true });
+  } catch (error) {
+    req.log?.error(error);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Failed to delete account' } });
+  }
+});
+
 export default router;

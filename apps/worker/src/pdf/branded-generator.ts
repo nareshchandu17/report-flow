@@ -55,9 +55,10 @@ export interface BrandedPdfInput {
   analytics: ReportAnalyticsData;
   layout: ReportLayoutConfig;
   logoPath?: string | null;
+  outputStream?: NodeJS.WritableStream;
 }
 
-export function generateBrandedPDF({ analytics, layout, logoPath }: BrandedPdfInput): Promise<Buffer> {
+export function generateBrandedPDF({ analytics, layout, logoPath, outputStream }: BrandedPdfInput): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     try {
       const margin = 42;
@@ -84,9 +85,16 @@ export function generateBrandedPDF({ analytics, layout, logoPath }: BrandedPdfIn
       });
 
       const buffers: Buffer[] = [];
-      doc.on('data', buffers.push.bind(buffers));
-      doc.on('end', () => resolve(Buffer.concat(buffers)));
-      doc.on('error', reject);
+      if (outputStream) {
+        doc.pipe(outputStream);
+        outputStream.on('finish', () => resolve(Buffer.alloc(0)));
+        outputStream.on('error', reject);
+        doc.on('error', reject);
+      } else {
+        doc.on('data', buffers.push.bind(buffers));
+        doc.on('end', () => resolve(Buffer.concat(buffers)));
+        doc.on('error', reject);
+      }
 
       // --- Branded Header ---
       doc.rect(0, 0, pageWidth, 6).fill(primary);
@@ -447,6 +455,7 @@ export interface BrandedDynamicPdfInput {
   data: DynamicReportData;
   layout: ReportLayoutConfig;
   logoPath?: string | null;
+  outputStream?: NodeJS.WritableStream;
 }
 
 function fmtNum(val: number | null | undefined, digits = 2): string {
@@ -456,7 +465,7 @@ function fmtNum(val: number | null | undefined, digits = 2): string {
     : val.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-export function generateBrandedDynamicPDF({ data, layout, logoPath }: BrandedDynamicPdfInput): Promise<Buffer> {
+export function generateBrandedDynamicPDF({ data, layout, logoPath, outputStream }: BrandedDynamicPdfInput): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     try {
       const margin = 42;
@@ -483,9 +492,16 @@ export function generateBrandedDynamicPDF({ data, layout, logoPath }: BrandedDyn
       });
 
       const buffers: Buffer[] = [];
-      doc.on('data', buffers.push.bind(buffers));
-      doc.on('end', () => resolve(Buffer.concat(buffers)));
-      doc.on('error', reject);
+      if (outputStream) {
+        doc.pipe(outputStream);
+        outputStream.on('finish', () => resolve(Buffer.alloc(0)));
+        outputStream.on('error', reject);
+        doc.on('error', reject);
+      } else {
+        doc.on('data', buffers.push.bind(buffers));
+        doc.on('end', () => resolve(Buffer.concat(buffers)));
+        doc.on('error', reject);
+      }
 
       // --- Branded Header ---
       doc.rect(0, 0, pageWidth, 6).fill(primary);

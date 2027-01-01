@@ -1,0 +1,97 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: ${DATABASE_URL}
+      DIRECT_URL: ${DIRECT_URL}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-none}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      UPLOAD_DIR: /app/storage/uploads
+      LOGOS_STORAGE_DIR: /app/storage/logos
+      REPORTS_STORAGE_DIR: /app/apps/worker/storage/reports
+      MAX_CSV_ROWS: ${MAX_CSV_ROWS:-100000}
+      MAX_CSV_SIZE_BYTES: ${MAX_CSV_SIZE_BYTES:-26214400}
+    volumes:
+      - rf_uploads:/app/storage/uploads
+      - rf_logos:/app/storage/logos
+      - rf_reports:/app/apps/worker/storage/reports
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4000/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+      DIRECT_URL: ${DIRECT_URL}
+      REDIS_URL: redis://redis:6379
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
+      UPLOAD_DIR: /app/storage/uploads
+      LOGOS_STORAGE_DIR: /app/storage/logos
+      REPORTS_STORAGE_DIR: /app/apps/worker/storage/reports
+      MAX_CSV_ROWS: ${MAX_CSV_ROWS:-100000}
+      PDF_PREVIEW_LIMIT: ${PDF_PREVIEW_LIMIT:-50}
+      PDF_RENDER_TIMEOUT_MS: ${PDF_RENDER_TIMEOUT_MS:-60000}
+      DAILY_REPORT_USER_EMAIL: ${DAILY_REPORT_USER_EMAIL:-}
+    volumes:
+      - rf_uploads:/app/storage/uploads
+      - rf_logos:/app/storage/logos
+      - rf_reports:/app/apps/worker/storage/reports
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  redisdata:
+  rf_uploads:
+  rf_logos:
+  rf_reports:
+  caddy_data:
+  caddy_config:

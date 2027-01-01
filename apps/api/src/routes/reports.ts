@@ -551,8 +551,21 @@ router.get('/', async (req: Request, res: Response) => {
     const skip = (pagination.page - 1) * pagination.limit;
     
     const where: any = { userId };
-    if (status && status !== 'ALL') where.status = status;
-    if (type && type !== 'ALL') where.reportType = type;
+    const allowedStatuses = new Set(['ALL', 'QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED']);
+    const allowedTypes = new Set(['ALL', 'SALES_SUMMARY', 'ORDER_ANALYTICS', 'CSV_REPORT']);
+
+    if (status !== undefined) {
+      if (typeof status !== 'string' || !allowedStatuses.has(status)) {
+        return res.status(400).json({ error: { code: 'INVALID_FILTER', message: 'Invalid status filter' } });
+      }
+      if (status !== 'ALL') where.status = status;
+    }
+    if (type !== undefined) {
+      if (typeof type !== 'string' || !allowedTypes.has(type)) {
+        return res.status(400).json({ error: { code: 'INVALID_FILTER', message: 'Invalid report type filter' } });
+      }
+      if (type !== 'ALL') where.reportType = type;
+    }
 
     if (fromDate || toDate) {
       where.createdAt = {};

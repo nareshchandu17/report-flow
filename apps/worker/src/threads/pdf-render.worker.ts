@@ -1,5 +1,6 @@
 import { parentPort, workerData } from 'worker_threads';
-import fs from 'fs/promises';
+import fs from 'fs';
+import fsp from 'fs/promises';
 import path from 'path';
 import { generatePDF, generateDynamicPDF, ReportData } from '../pdf/generator';
 import { generateBrandedPDF, generateBrandedDynamicPDF, BrandedPdfInput, BrandedDynamicPdfInput } from '../pdf/branded-generator';
@@ -18,16 +19,16 @@ export type RenderJobResponse =
 
 async function writeAtomicPdf(targetPath: string, buffer: Buffer): Promise<{ storagePath: string; sizeBytes: number }> {
   const resolvedTarget = path.resolve(targetPath);
-  await fs.mkdir(path.dirname(resolvedTarget), { recursive: true });
+  await fsp.mkdir(path.dirname(resolvedTarget), { recursive: true });
   const tempPath = `${resolvedTarget}.${process.pid}.${Date.now()}.tmp`;
 
   try {
-    await fs.writeFile(tempPath, buffer);
-    await fs.rename(tempPath, resolvedTarget);
-    const stats = await fs.stat(resolvedTarget);
+    await fsp.writeFile(tempPath, buffer);
+    await fsp.rename(tempPath, resolvedTarget);
+    const stats = await fsp.stat(resolvedTarget);
     return { storagePath: resolvedTarget, sizeBytes: stats.size };
   } catch (err) {
-    await fs.unlink(tempPath).catch(() => {});
+    await fsp.unlink(tempPath).catch(() => {});
     throw err;
   }
 }
@@ -43,26 +44,41 @@ async function run() {
 
   try {
     if (req.mode === 'throw_test') {
-      await fs.mkdir(path.dirname(tempPath), { recursive: true });
-      await fs.writeFile(tempPath, '%PDF-partial');
+      await fsp.mkdir(path.dirname(tempPath), { recursive: true });
+      await fsp.writeFile(tempPath, '%PDF-partial');
       throw new Error(req.payload?.message || 'Simulated render failure');
     }
 
-    let pdfBuffer: Buffer;
-    if (req.mode === 'branded') {
-      pdfBuffer = await generateBrandedPDF(req.payload);
-    } else if (req.mode === 'branded_dynamic') {
-      pdfBuffer = await generateBrandedDynamicPDF(req.payload);
+    let result: { storagePath: string; sizeBytes: number };
+    if (req.mode === 'branded' || req.mode === 'branded_dynamic') {
+      // Stream PDFKit directly to disk inside worker thread (zero full-PDF RAM buffering)
+      await fsp.mkdir(path.dirname(resolvedTarget), { recursive: true });
+      const outStream = fs.createWriteStream(tempPath);
+      try {
+        if (req.mode === 'branded') {
+          await generateBrandedPDF({ ...req.payload, outputStream: outStream });
+        } else {
+          await generateBrandedDynamicPDF({ ...req.payload, outputStream: outStream });
+        }
+        await fsp.rename(tempPath, resolvedTarget);
+        const stats = await fsp.stat(resolvedTarget);
+        result = { storagePath: resolvedTarget, sizeBytes: stats.size };
+      } catch (streamErr) {
+        outStream.destroy();
+        await fsp.unlink(tempPath).catch(() => {});
+        throw streamErr;
+      }
     } else if (req.mode === 'dynamic') {
-      pdfBuffer = await generateDynamicPDF(req.payload);
+      const pdfBuffer = await generateDynamicPDF(req.payload);
+      result = await writeAtomicPdf(resolvedTarget, pdfBuffer);
     } else {
-      pdfBuffer = await generatePDF(req.payload);
+      const pdfBuffer = await generatePDF(req.payload);
+      result = await writeAtomicPdf(resolvedTarget, pdfBuffer);
     }
 
-    const result = await writeAtomicPdf(resolvedTarget, pdfBuffer);
     parentPort.postMessage({ ok: true, ...result } satisfies RenderJobResponse);
   } catch (err: any) {
-    await fs.unlink(tempPath).catch(() => {});
+    await fsp.unlink(tempPath).catch(() => {});
     parentPort.postMessage({
       ok: false,
       error: err?.message || 'PDF worker thread render error',

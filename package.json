@@ -21,6 +21,7 @@
     "build:apps": "npm run build --workspace=api && npm run build --workspace=worker && npm run build --workspace=web",
     "build": "npm run build:packages && npm run build:apps",
     "test": "npm run test --workspaces --if-present",
+    "test:e2e": "node scripts/e2e-verify.js",
     "test:benchmark": "node scripts/benchmark-5000-records.js",
     "benchmark:10k": "node scripts/benchmark-10000-records.js"
   },

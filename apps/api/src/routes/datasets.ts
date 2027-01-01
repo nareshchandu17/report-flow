@@ -24,6 +24,23 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs/promises';
 import { randomUUID } from 'crypto';
+import { z } from 'zod';
+
+const LEGACY_ORDER_STATUSES = [
+  'COMPLETED',
+  'PENDING',
+  'CANCELLED',
+  'REFUNDED',
+  'FAILED',
+  'PROCESSING',
+] as const;
+
+const LegacyOrderRowSchema = z.object({
+  customerName: z.string().trim().min(1).max(200),
+  amount: z.number().finite('Amount must be a finite number').min(0, 'Amount must be non-negative'),
+  status: z.enum(LEGACY_ORDER_STATUSES),
+  createdAt: z.date().refine((d) => !isNaN(d.getTime()), 'Invalid order date'),
+});
 
 const router = Router();
 router.use(authMiddleware);
@@ -68,7 +85,7 @@ const upload = multer({
     const name = (file.originalname || '').toLowerCase();
     const mime = (file.mimetype || '').toLowerCase();
     const allowedMimes = ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel', 'application/octet-stream'];
-    if (name.endsWith('.csv') || allowedMimes.includes(mime)) {
+    if (name.endsWith('.csv') && allowedMimes.includes(mime)) {
       cb(null, true);
     } else {
       cb(new Error('Only CSV files (.csv) are supported'));
@@ -752,12 +769,44 @@ router.post('/create', async (req: Request, res: Response) => {
         });
       }
 
-      const orders = legacyRows.map((row) => ({
-        customerName: (columnMapping.customerName && row[columnMapping.customerName]) || 'Unknown',
-        amount: Number(row[columnMapping.amount]),
-        status: String(row[columnMapping.status]).toUpperCase(),
-        createdAt: new Date(row[columnMapping.date]),
-      }));
+      const orders: Array<{ customerName: string; amount: number; status: string; createdAt: Date }> = [];
+      const rowErrors: string[] = [];
+      for (let i = 0; i < legacyRows.length; i++) {
+        const row = legacyRows[i];
+        const rawAmount = String(row[columnMapping.amount] ?? '').trim().replace(/,/g, '');
+        const parsedAmount = rawAmount === '' ? NaN : Number(rawAmount);
+        const rawStatus = String(row[columnMapping.status] ?? '').trim().toUpperCase();
+        const rawDate = String(row[columnMapping.date] ?? '').trim();
+        const parsedDate = rawDate === '' ? new Date('invalid') : new Date(rawDate);
+        const rawCustomer =
+          (columnMapping.customerName && String(row[columnMapping.customerName] ?? '').trim()) || 'Unknown';
+
+        const validated = LegacyOrderRowSchema.safeParse({
+          customerName: rawCustomer,
+          amount: parsedAmount,
+          status: rawStatus,
+          createdAt: parsedDate,
+        });
+        if (!validated.success) {
+          if (rowErrors.length < 10) {
+            rowErrors.push(
+              `Row ${i + 1}: ${validated.error.issues.map((iss) => `${iss.path.join('.')} ${iss.message}`).join(', ')}`
+            );
+          }
+          continue;
+        }
+        orders.push(validated.data);
+      }
+
+      if (rowErrors.length > 0) {
+        return res.status(400).json({
+          error: {
+            code: 'INVALID_ORDER_ROW',
+            message: `Invalid legacy order row(s): ${rowErrors.join('; ')}`,
+          },
+          errors: rowErrors,
+        });
+      }
 
       const dataset = await prisma.$transaction(async (tx) => {
         const created = await tx.dataset.create({
