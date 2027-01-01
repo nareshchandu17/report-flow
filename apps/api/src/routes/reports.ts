@@ -6,6 +6,7 @@ import {
   PaginationSchema,
   JOB_STATUS,
   REPORT_TYPES,
+  SCHEMA_TYPES,
   DatasetSchemaMetadata,
   FormulaMetricDefinition,
   ReportLayoutConfig,
@@ -109,6 +110,21 @@ router.get('/preview', async (req: Request, res: Response) => {
       return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this dataset' } });
     }
 
+    if (dataset.userId !== userId) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this dataset' } });
+    }
+
+    // The multi-chart builder is backed by the legacy Order aggregation contract.
+    // Reject dynamic CSV datasets instead of returning empty or misleading previews.
+    if (dataset.schemaType === SCHEMA_TYPES.DYNAMIC && (templateId || !type)) {
+      return res.status(400).json({
+        error: {
+          code: 'UNSUPPORTED_DATASET_TYPE',
+          message: 'The branded report builder currently supports legacy Order datasets only. Use the CSV report workflow for dynamic datasets.',
+        },
+      });
+    }
+
     // Multi-chart builder preview mode (when templateId is provided OR type is omitted)
     if (templateId || !type) {
       let layoutConfig: ReportLayoutConfig = DEFAULT_REPORT_LAYOUT_CONFIG;
@@ -197,6 +213,29 @@ router.post('/', async (req: Request, res: Response) => {
 
     if (!dataset || dataset.userId !== userId) {
       return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this dataset' } });
+    }
+
+    if (!dataset || dataset.userId !== userId) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this dataset' } });
+    }
+
+    // Dynamic CSV reports use the CSV_REPORT processor. The branded layout branch
+    // still consumes legacy Order analytics, so reject incompatible combinations.
+    if (dataset.schemaType === SCHEMA_TYPES.DYNAMIC && reportType !== REPORT_TYPES.CSV_REPORT) {
+      return res.status(400).json({
+        error: {
+          code: 'UNSUPPORTED_REPORT_TYPE',
+          message: 'Dynamic CSV datasets must use the CSV_REPORT workflow.',
+        },
+      });
+    }
+    if (dataset.schemaType === SCHEMA_TYPES.DYNAMIC && (templateId || layoutConfig)) {
+      return res.status(400).json({
+        error: {
+          code: 'UNSUPPORTED_LAYOUT',
+          message: 'Branded custom layouts are not yet supported for dynamic CSV reports. Submit a CSV_REPORT without a template or layout.',
+        },
+      });
     }
 
     // Resolve and snapshot layoutConfig (inline > templateId) + verify template & logo ownership
