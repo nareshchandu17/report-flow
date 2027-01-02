@@ -3,7 +3,7 @@ services:
     name: reportflow-backend
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run build --workspace=shared && npm run build --workspace=database && npm run build --workspace=api && npm run build --workspace=worker
+    buildCommand: npm ci --include=dev && npm run build --workspace=shared && npm run build --workspace=database && npm run build --workspace=api && npm run build --workspace=worker
     startCommand: npm run start:combined
     healthCheckPath: /health
     envVars:
