@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: reportflow-backend
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build --workspace=shared && npm run build --workspace=database && npm run build --workspace=api && npm run build --workspace=worker
+    startCommand: npm run start:combined
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: WORKER_CONCURRENCY
+        value: "2"
+      - key: EMAIL_FROM_NAME
+        value: ReportFlow
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false

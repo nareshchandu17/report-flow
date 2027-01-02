@@ -23,7 +23,8 @@
     "test": "npm run test --workspaces --if-present",
     "test:e2e": "node scripts/e2e-verify.js",
     "test:benchmark": "node scripts/benchmark-5000-records.js",
-    "benchmark:10k": "node scripts/benchmark-10000-records.js"
+    "benchmark:10k": "node scripts/benchmark-10000-records.js",
+    "start:combined": "node scripts/start-combined.js"
   },
   "devDependencies": {
     "@mermaid-js/mermaid-cli": "^11.16.0",

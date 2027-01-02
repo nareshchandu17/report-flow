@@ -2,9 +2,14 @@ import { Queue } from 'bullmq';
 import { QUEUE_NAME } from 'shared';
 import { env } from './config/env';
 
+const isTlsRedis = env.REDIS_URL.startsWith('rediss://');
+
 export const reportQueue = new Queue(QUEUE_NAME, {
   connection: {
     url: env.REDIS_URL,
+    maxRetriesPerRequest: null,
+    enableReadyCheck: false,
+    ...(isTlsRedis ? { tls: {} } : {}),
   },
   defaultJobOptions: {
     attempts: 3,

@@ -53,10 +53,17 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 const REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6390';
+const isTlsRedis = REDIS_URL.startsWith('rediss://');
+const redisConnection = {
+  url: REDIS_URL,
+  maxRetriesPerRequest: null,
+  enableReadyCheck: false,
+  ...(isTlsRedis ? { tls: {} } : {}),
+};
 
 console.log(JSON.stringify({ level: 'info', event: 'worker_starting', queue: QUEUE_NAME }));
 
-const queue = new Queue(QUEUE_NAME, { connection: { url: REDIS_URL } });
+const queue = new Queue(QUEUE_NAME, { connection: redisConnection });
 
 // Register nightly cron job only when DAILY_REPORT_USER_EMAIL is configured
 if (process.env.DAILY_REPORT_USER_EMAIL) {
@@ -77,9 +84,7 @@ if (process.env.DAILY_REPORT_USER_EMAIL) {
 }
 
 const worker = new Worker(QUEUE_NAME, processor, {
-  connection: {
-    url: REDIS_URL
-  },
+  connection: redisConnection,
   concurrency: Number(process.env.WORKER_CONCURRENCY) || 5,
   stalledInterval: 30_000,
   maxStalledCount: 2,
