@@ -53,6 +53,10 @@ export interface AppEnv {
   UPLOAD_DIR: string;
   LOGOS_STORAGE_DIR: string;
   LOG_LEVEL: string;
+  APP_URL: string;
+  BREVO_API_KEY: string;
+  EMAIL_FROM: string;
+  EMAIL_FROM_NAME: string;
 }
 
 function parseSameSite(raw: string | undefined, isProd: boolean): 'lax' | 'strict' | 'none' {
@@ -105,6 +109,10 @@ export const env: AppEnv = {
     ? path.resolve(process.env.LOGOS_STORAGE_DIR)
     : path.join(REPO_ROOT, 'storage', 'logos'),
   LOG_LEVEL: process.env.LOG_LEVEL || 'info',
+  APP_URL: (process.env.APP_URL || 'http://localhost:3005').replace(/\/+$/, ''),
+  BREVO_API_KEY: process.env.BREVO_API_KEY || '',
+  EMAIL_FROM: process.env.EMAIL_FROM || '',
+  EMAIL_FROM_NAME: process.env.EMAIL_FROM_NAME || 'ReportFlow',
 };
 
 export function validateEnvOrExit(): void {

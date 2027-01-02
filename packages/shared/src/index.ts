@@ -7,3 +7,4 @@ export * from './analytics/engine';
 export * from './analytics/charts';
 export * from './formulas/engine';
 export * from './layout';
+export * from './storage/r2';

@@ -9,16 +9,19 @@ datasource db {
 }
 
 model User {
-  id        String    @id @default(uuid())
-  name      String
-  email     String    @unique
-  password  String?
-  createdAt DateTime  @default(now())
+  id                       String                   @id @default(uuid())
+  name                     String
+  email                    String                   @unique
+  password                 String?
+  emailVerifiedAt          DateTime?
+  createdAt                DateTime                 @default(now())
 
-  jobs        ReportJob[]
-  datasets    Dataset[]
-  templates   ReportTemplate[]
-  brandAssets BrandAsset[]
+  jobs                     ReportJob[]
+  datasets                 Dataset[]
+  templates                ReportTemplate[]
+  brandAssets              BrandAsset[]
+  passwordResetTokens      PasswordResetToken[]
+  emailVerificationTokens  EmailVerificationToken[]
 }
 
 model Dataset {
@@ -153,4 +156,32 @@ model RevokedToken {
 
   @@index([expiresAt])
   @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }

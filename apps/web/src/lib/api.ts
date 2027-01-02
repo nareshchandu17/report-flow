@@ -336,6 +336,54 @@ export const api = {
     }
   },
 
+  forgotPassword: async (email: string): Promise<{ success: boolean; message: string }> => {
+    const res = await apiFetch(`${API_BASE_URL}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(body.error?.message || 'Unable to send reset link');
+    }
+    return body;
+  },
+
+  resetPassword: async (token: string, password: string): Promise<{ success: boolean; message: string }> => {
+    const res = await apiFetch(`${API_BASE_URL}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, password }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(body.error?.message || 'Failed to reset password');
+    }
+    return body;
+  },
+
+  verifyEmail: async (token: string): Promise<{ success: boolean; message: string }> => {
+    const res = await apiFetch(`${API_BASE_URL}/auth/verify-email`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(body.error?.message || 'Failed to verify email');
+    }
+    return body;
+  },
+
+  resendVerification: async (): Promise<{ success: boolean; alreadyVerified?: boolean; message: string }> => {
+    const res = await apiFetch(`${API_BASE_URL}/auth/resend-verification`, { method: 'POST' });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(body.error?.message || 'Failed to resend verification email');
+    }
+    return body;
+  },
+
   getSessionUser: async (): Promise<User | null> => {
     try {
       const res = await apiFetch(`${API_BASE_URL}/auth/me`);

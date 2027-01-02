@@ -55,4 +55,9 @@ curl https://<API_DOMAIN>/health
 3. Add Environment Variable:
    - `NEXT_PUBLIC_API_URL=https://<API_DOMAIN>/api`
 4. Deploy.
-5. Update `CORS_ORIGIN` in the VM `.env` to match your exact Vercel URL and run `docker compose -f docker-compose.prod.yml up -d api`.
+5. Update `CORS_ORIGIN` and `APP_URL` in the VM `.env` to match your exact Vercel URL and run `docker compose -f docker-compose.prod.yml up -d api`.
+
+## 3. Free Alerting & Monitoring (\$0)
+
+1. **UptimeRobot (free):** Add an HTTP(s) monitor checking `https://<API_DOMAIN>/health` every 5 minutes with email alerts on down/degraded (`503`).
+2. **Optional Cloudflare R2 (10 GB free, \$0 egress):** Set `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in the VM `.env` when scaling beyond a single VM (uses the built-in zero-dependency SigV4 adapter in `packages/shared/src/storage/r2.ts`).

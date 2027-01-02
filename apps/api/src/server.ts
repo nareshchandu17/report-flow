@@ -79,6 +79,9 @@ app.use(
 
 app.use('/api/auth/login', createRateLimiter('auth_login', 20, 60_000));
 app.use('/api/auth/register', createRateLimiter('auth_register', 10, 60_000));
+app.use('/api/auth/forgot-password', createRateLimiter('auth_forgot_password', 5, 15 * 60_000));
+app.use('/api/auth/reset-password', createRateLimiter('auth_reset_password', 10, 15 * 60_000));
+app.use('/api/auth/resend-verification', createRateLimiter('auth_resend_verify', 3, 15 * 60_000));
 app.use('/api/auth', authRoutes);
 app.use('/api/datasets/upload-file', createRateLimiter('csv_upload', 20, 60_000));
 app.use('/api/datasets', datasetRoutes);
