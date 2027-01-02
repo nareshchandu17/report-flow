@@ -9,10 +9,10 @@
     "test": "jest --runInBand"
   },
   "dependencies": {
-    "bullmq": "^5.0.0",
+    "bullmq": "^5.81.6",
     "database": "*",
-    "ioredis": "^5.3.2",
-    "pdfkit": "^0.15.0",
+    "ioredis": "^5.11.1",
+    "pdfkit": "^0.15.2",
     "shared": "*"
   },
   "devDependencies": {
@@ -22,6 +22,6 @@
     "jest": "^30.4.2",
     "ts-jest": "^29.4.12",
     "ts-node-dev": "^2.0.0",
-    "typescript": "^5.3.3"
+    "typescript": "^5.9.3"
   }
 }

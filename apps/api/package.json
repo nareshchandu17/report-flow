@@ -10,17 +10,17 @@
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
-    "bullmq": "^5.0.0",
-    "cors": "^2.8.5",
+    "bullmq": "^5.81.6",
+    "cors": "^2.8.6",
     "database": "*",
-    "express": "^4.18.2",
+    "express": "^4.22.2",
     "jsonwebtoken": "^9.0.3",
-    "multer": "^2.4.0",
-    "papaparse": "^5.7.0",
-    "pino": "^8.19.0",
+    "multer": "^2.5.0",
+    "papaparse": "^5.7.2",
+    "pino": "^8.21.0",
     "pino-http": "^9.0.0",
     "shared": "*",
-    "zod": "^3.22.4"
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
@@ -34,6 +34,6 @@
     "@types/supertest": "^7.2.1",
     "supertest": "^7.3.1",
     "ts-node-dev": "^2.0.0",
-    "typescript": "^5.3.3"
+    "typescript": "^5.9.3"
   }
 }
