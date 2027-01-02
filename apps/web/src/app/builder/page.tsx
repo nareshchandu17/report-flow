@@ -24,8 +24,6 @@ import { Label } from "@/components/ui/label";
 import styles from "../workspace.module.css";
 import {
   GripVertical,
-  ArrowUp,
-  ArrowDown,
   Eye,
   EyeOff,
   Trash2,
@@ -121,8 +119,8 @@ const DEFAULT_LAYOUT: ReportLayoutConfig = {
   ],
   theme: {
     preset: "executive_slate",
-    primaryColor: "#1E293B",
-    accentColor: "#3B82F6",
+    primaryColor: "#0A0A0C",
+    accentColor: "#0047FF",
     fontFamily: "Helvetica",
     showPageNumbers: true,
   },
@@ -439,47 +437,67 @@ export default function ReportBuilderPage() {
       {/* Top Action Bar */}
       <div className={styles.heading}>
         <div>
+          <div className={styles.eyebrow}>BUILDER</div>
           <h1>Report builder</h1>
-          <p>Arrange your report and preview the branded PDF.</p>
+          <p>Arrange sections, configure styling, and generate PDFs.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Dataset"
-            value={selectedDatasetId}
-            onChange={(e) => setSelectedDatasetId(e.target.value)}
-            className="h-9 bg-white border border-slate-200 rounded-lg px-3 text-xs text-slate-900"
-          >
-            {datasets.length === 0 && <option value="">No datasets</option>}
-            {datasets.map((ds) => (
-              <option key={ds.id} value={ds.id}>
-                {ds.name} ({ds.schemaType === "DYNAMIC" ? "CSV" : ds.currency})
-              </option>
-            ))}
-          </select>
+          {datasets.length > 0 && (
+            <div className={styles.selectWrap}>
+              <select
+                aria-label="Dataset"
+                value={selectedDatasetId}
+                onChange={(e) => setSelectedDatasetId(e.target.value)}
+              >
+                {datasets.map((ds) => (
+                  <option key={ds.id} value={ds.id}>
+                    {ds.name} ({ds.schemaType === "DYNAMIC" ? "CSV" : ds.currency})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} className={styles.selectChevron} />
+            </div>
+          )}
 
-          <select
-            aria-label="Saved template"
-            value={selectedTemplateId}
-            onChange={(e) => handleLoadTemplate(e.target.value)}
-            className="h-9 bg-white border border-slate-200 rounded-lg px-3 text-xs text-slate-900"
-          >
-            <option value="">Load saved template…</option>
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          {templates.length > 0 && (
+            <div className={styles.selectWrap}>
+              <select
+                aria-label="Saved template"
+                value={selectedTemplateId}
+                onChange={(e) => handleLoadTemplate(e.target.value)}
+              >
+                <option value="">Load saved template…</option>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={14} className={styles.selectChevron} />
+            </div>
+          )}
 
-          <Button size="sm" variant="outline" onClick={handleSaveTemplate} disabled={isSaving} className="border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900">
-            {isSaving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1.5 h-3.5 w-3.5" />}
+          <button
+            type="button"
+            onClick={handleSaveTemplate}
+            disabled={isSaving}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[2px] border border-[#D8D6CE] bg-transparent px-3.5 text-[12px] font-medium text-[#0A0A0C] hover:border-[#0A0A0C] hover:bg-[#FAF9F6] transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             Save Template
-          </Button>
+          </button>
 
-          <Button size="sm" onClick={handleGeneratePdf} disabled={isGenerating || !selectedDatasetId} className="bg-blue-600 hover:bg-blue-700 text-white">
-            {isGenerating ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <FileDown className="mr-1.5 h-3.5 w-3.5" />}
-            Generate Branded PDF
-          </Button>
+          {datasets.length > 0 && (
+            <button
+              type="button"
+              onClick={handleGeneratePdf}
+              disabled={isGenerating || !selectedDatasetId}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[2px] bg-[#0A0A0C] px-4 text-[12px] font-medium text-[#F5F4F0] hover:bg-[#0047FF] transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {isGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+              Generate PDF
+            </button>
+          )}
         </div>
       </div>
 
@@ -568,32 +586,39 @@ export default function ReportBuilderPage() {
                         aria-label="Section title"
                         value={w.title}
                         onChange={(e) => updateWidget(w.id, { title: e.target.value })}
-                        className="h-7 text-xs bg-slate-50 border-slate-200 text-slate-900 px-2"
+                        className="h-7 text-xs bg-[#FAF9F6] border-[#D8D6CE] text-[#0A0A0C] px-2 rounded-[2px]"
                       />
                     </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <button type="button" onClick={() => moveWidget(idx, idx - 1)} className="p-1 text-slate-600 hover:text-blue-700" title="Move up">
-                        <ArrowUp className="h-3 w-3" />
+                    <div className={styles.widgetActionGroup}>
+                      <button
+                        type="button"
+                        onClick={() => updateWidget(w.id, { visible: !w.visible })}
+                        className={styles.widgetActionBtn}
+                        title={w.visible ? "Hide section" : "Show section"}
+                        aria-label={w.visible ? "Hide section" : "Show section"}
+                      >
+                        {w.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
                       </button>
-                      <button type="button" onClick={() => moveWidget(idx, idx + 1)} className="p-1 text-slate-600 hover:text-blue-700" title="Move down">
-                        <ArrowDown className="h-3 w-3" />
-                      </button>
-                      <button type="button" onClick={() => updateWidget(w.id, { visible: !w.visible })} className="p-1 text-slate-600 hover:text-blue-700" title="Toggle visibility">
-                        {w.visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-400" />}
-                      </button>
-                      <button type="button" onClick={() => removeWidget(w.id)} className="p-1 text-slate-600 hover:text-red-700" title="Remove">
-                        <Trash2 className="h-3 w-3" />
+                      <button
+                        type="button"
+                        onClick={() => removeWidget(w.id)}
+                        className={styles.widgetActionBtn}
+                        title="Remove section"
+                        aria-label="Remove section"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between text-[10px] text-slate-600">
-                    <span>{WIDGET_LABELS[w.type]}</span>
+                  <div className={styles.widgetMetaRow}>
+                    <span className={styles.widgetTypeTag}>{WIDGET_LABELS[w.type]}</span>
                     <button
                       type="button"
                       onClick={() => updateWidget(w.id, { colSpan: w.colSpan === 2 ? 1 : 2 })}
-                      className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-700"
+                      className={styles.widthToggle}
+                      title="Toggle section width"
                     >
-                      {w.colSpan === 2 ? "2-col" : "1-col"}
+                      {w.colSpan === 2 ? "Width: Full" : "Width: Half"}
                     </button>
                   </div>
                   {w.type === "executive_notes" && (
@@ -648,13 +673,21 @@ export default function ReportBuilderPage() {
             </div>
 
             <div className={styles.addSection}>
-              <label htmlFor="add-section"><Plus size={14} /> Add section</label>
-              <select id="add-section" value="" onChange={e => { if (e.target.value) addWidget(e.target.value as ReportWidgetType); }}>
-                <option value="">Choose a section…</option>
-                {(isDynamicDataset ? DYNAMIC_WIDGET_TYPES : LEGACY_WIDGET_TYPES).map(type => (
-                  <option key={type} value={type}>{WIDGET_LABELS[type]}</option>
-                ))}
-              </select>
+              <label htmlFor="add-section"><Plus size={12} /> Add section</label>
+              <div className={`${styles.selectWrap} w-full`}>
+                <select
+                  id="add-section"
+                  value=""
+                  className="w-full"
+                  onChange={e => { if (e.target.value) addWidget(e.target.value as ReportWidgetType); }}
+                >
+                  <option value="">Choose a section…</option>
+                  {(isDynamicDataset ? DYNAMIC_WIDGET_TYPES : LEGACY_WIDGET_TYPES).map(type => (
+                    <option key={type} value={type}>{WIDGET_LABELS[type]}</option>
+                  ))}
+                </select>
+                <ChevronDown size={14} className={styles.selectChevron} />
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -664,36 +697,45 @@ export default function ReportBuilderPage() {
           <div className={styles.previewLabel}>
             <span className={styles.previewTitle}><span className={styles.liveDot} /> Live preview</span>
             <div className={styles.previewTools}>
-              <span>PDF layout</span>
-              <button type="button" onClick={() => setFocusPreview(!focusPreview)} aria-label={focusPreview ? "Show editing controls" : "Focus on preview"} title={focusPreview ? "Show editing controls" : "Focus on preview"}>
-                {focusPreview ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+              <button
+                type="button"
+                className={styles.focusBtn}
+                onClick={() => setFocusPreview(!focusPreview)}
+              >
+                {focusPreview ? <PanelLeftOpen size={13} /> : <PanelLeftClose size={13} />}
+                <span>{focusPreview ? "Show inspector" : "Focus preview"}</span>
               </button>
             </div>
           </div>
         <div className={`${styles.previewSheet} ${fontStyle}`}>
-          {/* Branded Header Preview */}
-          <div className="h-1.5 -mx-6 -mt-6 mb-5 rounded-t-2xl" style={{ backgroundColor: layout.theme.primaryColor }} />
-          <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-200">
+          {/* Document Header Preview */}
+          <div className="h-1 -mx-9 -mt-9 mb-6" style={{ backgroundColor: layout.theme.primaryColor }} />
+          <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#D8D6CE]">
             <div className="flex items-center gap-3">
               {logoPreviewUrl ? (
                 // Authenticated in-memory blob: URL preview (not eligible for next/image optimization)
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={logoPreviewUrl} alt="Brand logo" className="h-9 max-w-[120px] object-contain" />
               ) : (
-                <div
-                  className="h-9 w-9 rounded-lg flex items-center justify-center text-white font-bold text-sm"
-                  style={{ backgroundColor: layout.theme.primaryColor, color: textOnColor(layout.theme.primaryColor) }}
-                >
-                  {layout.branding.companyName.slice(0, 2).toUpperCase()}
-                </div>
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                  <rect width="32" height="32" fill={layout.theme.primaryColor} />
+                  <rect x="7" y="7" width="18" height="3" fill="#F5F4F0" />
+                  <rect x="7" y="14" width="12" height="3" fill="#F5F4F0" />
+                  <rect x="7" y="21" width="18" height="3" fill={layout.theme.accentColor} />
+                </svg>
               )}
-              <span className="text-lg font-bold" style={{ color: colorOnWhite(layout.theme.primaryColor) }}>
+              <span
+                className="text-base font-semibold tracking-[-0.02em]"
+                style={{ color: colorOnWhite(layout.theme.primaryColor), fontFamily: "var(--font-display)" }}
+              >
                 {layout.branding.companyName}
               </span>
             </div>
-            <div className="text-right text-xs text-slate-500">
-              <p className="font-semibold text-slate-800">{previewData?.datasetName || "Select a dataset"}</p>
-              <p>{previewData?.dateRange || "All Time"}</p>
+            <div className="text-right text-[11px] text-[#5C5C60]" style={{ fontFamily: "var(--font-mono)" }}>
+              <p className="font-medium text-[#0A0A0C]">
+                {previewData?.datasetName || "Draft layout"}
+              </p>
+              <p>{previewData?.dateRange || "No dataset loaded"}</p>
             </div>
           </div>
 
@@ -711,6 +753,19 @@ export default function ReportBuilderPage() {
                       {w.title}
                     </h3>
 
+                    {w.type === "kpi_summary" && !legacyAnalytics && (
+                      <div className={styles.wireKpiGrid}>
+                        {["TOTAL VALUE", "RECORDS", "MEAN VALUE", "COMPLETION"].map((label) => (
+                          <div key={label} className={styles.wireKpi}>
+                            <span className="text-[9px] tracking-[0.08em] text-[#8A8A8E]" style={{ fontFamily: "var(--font-mono)" }}>
+                              {label}
+                            </span>
+                            <div className={styles.wireBarTall} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     {w.type === "kpi_summary" && legacyAnalytics && (
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                         {[
@@ -723,6 +778,18 @@ export default function ReportBuilderPage() {
                             <p className="text-[10px] text-slate-500">{k.label}</p>
                             <p className="text-sm font-bold text-slate-900 truncate">{k.value}</p>
                           </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {w.type === "revenue_trend_chart" && !legacyAnalytics && (
+                      <div className={styles.wireChartBox} aria-hidden="true">
+                        {[32, 48, 42, 68, 56, 78, 64, 92, 84, 72, 95, 88].map((h, idx) => (
+                          <div
+                            key={idx}
+                            className={styles.wireColBar}
+                            style={{ height: `${h}%`, background: idx === 10 ? "#0047FF" : undefined }}
+                          />
                         ))}
                       </div>
                     )}
@@ -751,6 +818,19 @@ export default function ReportBuilderPage() {
                       </div>
                     )}
 
+                    {w.type === "category_bar_chart" && !legacyAnalytics && (
+                      <div className="border border-[#E8E6DF] bg-[#FAF9F6] p-3.5 space-y-2.5" aria-hidden="true">
+                        {[86, 68, 52, 36].map((pct, idx) => (
+                          <div key={idx} className="space-y-1">
+                            <div className={styles.wireBar} style={{ width: "38%" }} />
+                            <div className="h-2 bg-[#EAE8E2]">
+                              <div className="h-full" style={{ width: `${pct}%`, background: idx === 0 ? "#0047FF" : "#0A0A0C" }} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     {w.type === "category_bar_chart" && legacyAnalytics && (
                       <div className="h-44 bg-slate-50 border border-slate-200 rounded-lg p-2">
                         <ResponsiveContainer width="100%" height="100%">
@@ -762,6 +842,17 @@ export default function ReportBuilderPage() {
                             <Bar dataKey="revenue" fill={layout.theme.primaryColor} radius={[0, 4, 4, 0]} isAnimationActive={false} />
                           </BarChart>
                         </ResponsiveContainer>
+                      </div>
+                    )}
+
+                    {w.type === "status_donut_chart" && !legacyAnalytics && (
+                      <div className={styles.wireDonutBox} aria-hidden="true">
+                        <div className={styles.wireDonutRing} />
+                        <div className="space-y-2 w-24">
+                          <div className={styles.wireBar} />
+                          <div className={styles.wireBar} style={{ width: "70%" }} />
+                          <div className={styles.wireBar} style={{ width: "55%" }} />
+                        </div>
                       </div>
                     )}
 
@@ -777,6 +868,25 @@ export default function ReportBuilderPage() {
                             <Tooltip />
                           </PieChart>
                         </ResponsiveContainer>
+                      </div>
+                    )}
+
+                    {w.type === "top_orders_table" && !legacyAnalytics && (
+                      <div className={styles.wireTableBox} aria-hidden="true">
+                        <div className={`${styles.wireTableRow} bg-[#EAE8E2]`}>
+                          <div className={styles.wireBar} style={{ width: "45%", background: "#C7C5BD" }} />
+                          <div className={styles.wireBar} style={{ width: "60%", background: "#C7C5BD" }} />
+                          <div className={styles.wireBar} style={{ width: "55%", background: "#C7C5BD" }} />
+                          <div className={styles.wireBar} style={{ width: "65%", background: "#C7C5BD" }} />
+                        </div>
+                        {[0, 1, 2].map((r) => (
+                          <div key={r} className={styles.wireTableRow}>
+                            <div className={styles.wireBar} style={{ width: r === 0 ? "70%" : "58%" }} />
+                            <div className={styles.wireBar} style={{ width: "50%" }} />
+                            <div className={styles.wireBar} style={{ width: "60%" }} />
+                            <div className={styles.wireBar} style={{ width: "45%" }} />
+                          </div>
+                        ))}
                       </div>
                     )}
 

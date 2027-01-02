@@ -3,8 +3,6 @@
 import { useEffect, useState, useRef, useCallback, Suspense } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { api, ApiError, ReportJob } from "@/lib/api";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import styles from "../workspace.module.css";
 import {
@@ -12,6 +10,7 @@ import {
   FileText,
   ChevronRight,
   ChevronLeft,
+  ChevronDown,
   AlertCircle,
   Loader2,
   Search,
@@ -20,18 +19,18 @@ import {
   Calendar,
   AlertTriangle,
   X,
-  CheckCircle2,
-  Clock
+  Clock,
+  Plus,
+  ArrowUpRight,
 } from "lucide-react";
 
 export default function ReportsPage() {
   return (
     <Suspense
       fallback={
-        <div className="space-y-6 animate-pulse">
-          <div className="h-10 w-48 bg-slate-100 rounded-lg" />
-          <div className="h-24 bg-slate-50 rounded-2xl border border-slate-200" />
-          <div className="h-96 bg-slate-50 rounded-2xl border border-slate-200" />
+        <div className={styles.workspace}>
+          <div className="h-16 border-b border-[#D8D6CE] animate-pulse bg-[#EAE8E2]/50" />
+          <div className="h-64 border border-[#D8D6CE] animate-pulse bg-[#FAF9F6]" />
         </div>
       }
     >
@@ -72,6 +71,10 @@ function ReportsHistory() {
 
   const datePickerRef = useRef<HTMLDivElement>(null);
 
+  const hasActiveFilters = Boolean(
+    search.trim() || statusFilter !== "ALL" || fromDate || toDate
+  );
+
   // Close menus on outside click
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -95,19 +98,21 @@ function ReportsHistory() {
         search: search.trim() || undefined,
         sort: sortOrder,
         fromDate: fromDate || undefined,
-        toDate: toDate || undefined
+        toDate: toDate || undefined,
       });
 
       setReports(res.data || []);
       setTotal(res.total ?? (res.data ? res.data.length : 0));
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) {
-        api.logout();
-        router.push("/login");
+        await api.logout();
+        router.replace("/");
       } else {
-        setLoadError(err instanceof TypeError
-          ? "Cannot reach the report service. Check that the API is running, then refresh."
-          : "Could not load reports. Try refreshing the list.");
+        setLoadError(
+          err instanceof TypeError
+            ? "Cannot reach the report service. Check that the API is running, then retry."
+            : "Could not load reports history. Try refreshing the list."
+        );
       }
     } finally {
       setLoading(false);
@@ -127,7 +132,6 @@ function ReportsHistory() {
   useEffect(() => {
     const parsedPage = pageInUrl ? Math.max(1, parseInt(pageInUrl, 10) || 1) : 1;
     if (parsedPage !== page) {
-      // Defer state sync to avoid synchronous cascading render warning
       queueMicrotask(() => setPage(parsedPage));
     }
   }, [pageInUrl, page]);
@@ -161,7 +165,6 @@ function ReportsHistory() {
     }
   }, [searchParams, pathname, router]);
 
-  // Reset page when filters change
   const handleSearchChange = (val: string) => {
     setSearch(val);
     resetPageToFirst();
@@ -184,7 +187,14 @@ function ReportsHistory() {
     resetPageToFirst();
   };
 
-  // Delete Action
+  const handleResetFilters = () => {
+    setSearch("");
+    setStatusFilter("ALL");
+    setFromDate("");
+    setToDate("");
+    resetPageToFirst();
+  };
+
   const handleDeleteConfirm = async () => {
     if (!reportToDelete) return;
     setIsDeleting(true);
@@ -192,45 +202,43 @@ function ReportsHistory() {
     try {
       await api.deleteReport(reportToDelete.id);
       setReportToDelete(null);
-      // Refresh list
       await fetchReports();
     } catch (err: unknown) {
-      console.error("Failed to delete report:", err);
       setDeleteError(err instanceof Error ? err.message : "Failed to delete report");
     } finally {
       setIsDeleting(false);
     }
   };
 
-  // Status Styling
+  // Monochrome + Cobalt Status Tags
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "COMPLETED":
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">
-            <CheckCircle2 className="w-3 h-3 text-emerald-700" />
+          <span className={`${styles.statusTag} ${styles.statusCompleted}`}>
+            <span className="h-1.5 w-1.5 bg-[#0A0A0C]" aria-hidden="true" />
             COMPLETED
           </span>
         );
       case "PROCESSING":
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-700 border border-amber-500/20">
-            <Loader2 className="w-3 h-3 text-amber-700 animate-spin" />
+          <span className={`${styles.statusTag} ${styles.statusProcessing}`}>
+            <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
             PROCESSING
           </span>
         );
       case "FAILED":
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-500/10 text-rose-700 border border-rose-500/20">
-            <AlertCircle className="w-3 h-3 text-rose-700" />
+          <span className={`${styles.statusTag} ${styles.statusFailed}`}>
+            <AlertCircle className="h-3 w-3" aria-hidden="true" />
             FAILED
           </span>
         );
       case "QUEUED":
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-500/10 text-blue-700 border border-blue-500/20">
-            <Clock className="w-3 h-3 text-blue-700" />
+          <span className={`${styles.statusTag} ${styles.statusQueued}`}>
+            <Clock className="h-3 w-3" aria-hidden="true" />
             QUEUED
           </span>
         );
@@ -245,37 +253,38 @@ function ReportsHistory() {
     const dateFormatted = d.toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
-      year: "numeric"
+      year: "numeric",
     });
     const timeFormatted = d.toLocaleTimeString("en-US", {
       hour: "numeric",
       minute: "2-digit",
-      hour12: true
+      hour12: true,
     });
     return `${dateFormatted} · ${timeFormatted}`;
   };
 
-  // Pagination calculation
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   const renderPageNumbers = () => {
     const pages: (number | string)[] = [];
     if (totalPages <= 5) {
       for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else if (page <= 3) {
+      pages.push(1, 2, 3, "...", totalPages);
+    } else if (page >= totalPages - 2) {
+      pages.push(1, "...", totalPages - 2, totalPages - 1, totalPages);
     } else {
-      if (page <= 3) {
-        pages.push(1, 2, 3, "...", totalPages);
-      } else if (page >= totalPages - 2) {
-        pages.push(1, "...", totalPages - 2, totalPages - 1, totalPages);
-      } else {
-        pages.push(1, "...", page, "...", totalPages);
-      }
+      pages.push(1, "...", page, "...", totalPages);
     }
 
     return pages.map((p, idx) => {
       if (p === "...") {
         return (
-          <span key={`ellipsis-${idx}`} className="px-1.5 py-1 text-xs text-slate-500 select-none">
+          <span
+            key={`ellipsis-${idx}`}
+            className="px-1.5 py-1 text-xs text-[#8A8A8E] select-none"
+            style={{ fontFamily: "var(--font-mono)" }}
+          >
             …
           </span>
         );
@@ -287,11 +296,12 @@ function ReportsHistory() {
           key={`page-${pageNum}`}
           type="button"
           onClick={() => handlePageChange(pageNum)}
-          className={`h-8 min-w-[32px] px-2 rounded-lg text-xs font-medium select-none transition-all duration-200 ${
+          className={`h-8 min-w-[32px] px-2 rounded-[2px] border text-xs font-medium select-none transition-colors ${
             isActive
-              ? "bg-blue-50 text-blue-700 font-semibold cursor-default"
-              : "cursor-pointer text-slate-600 hover:text-blue-700 hover:bg-slate-100 hover:border-white/15 border border-transparent hover:scale-105 active:scale-95"
+              ? "border-[#0A0A0C] bg-[#0A0A0C] text-[#F5F4F0] cursor-default"
+              : "border-[#D8D6CE] bg-transparent text-[#5C5C60] hover:border-[#0A0A0C] hover:text-[#0A0A0C] cursor-pointer"
           }`}
+          style={{ fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums" }}
           aria-label={`Go to page ${pageNum}`}
           aria-current={isActive ? "page" : undefined}
         >
@@ -301,453 +311,503 @@ function ReportsHistory() {
     });
   };
 
+  // Hide the filter toolbar completely on a fresh empty archive with no active filters
+  const showToolbar = loading ? false : total > 0 || hasActiveFilters;
+
   return (
     <div className={styles.workspace}>
       {/* Header */}
       <div className={styles.heading}>
         <div>
-          <h1>Reports</h1>
-          <p>Manage generated reports and their status.</p>
+          <span className={styles.eyebrow}>ARCHIVE</span>
+          <h1>Reports History</h1>
+          <p>Inspect queued jobs, review run status, and download generated PDFs.</p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={fetchReports}
-          disabled={loading}
-          className="border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 hover:text-blue-700 transition-colors"
-        >
-          <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </Button>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={fetchReports}
+            disabled={loading}
+            className={styles.iconBtn}
+            aria-label="Refresh reports"
+            title="Refresh reports"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
+          <Link href="/builder" className={styles.primaryCta}>
+            <Plus className="h-4 w-4" />
+            <span>New Report</span>
+          </Link>
+        </div>
       </div>
 
-      {/* Modern Filter Toolbar */}
-      <div className={styles.filters}>
-        {/* Row 1: Search & Status Dropdown */}
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          {/* Search Box */}
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
+      {/* Filter Toolbar (only shown when reports exist or filters are active) */}
+      {showToolbar && (
+        <div className={styles.filters}>
+          <div className={styles.filterSearch}>
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#5C5C60]" />
             <input
               type="text"
-              placeholder="Search reports..."
+              placeholder="Search by report type or dataset..."
               value={search}
               onChange={(e) => handleSearchChange(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-9 py-2 text-sm text-slate-900 placeholder-slate-600 focus:outline-none focus:ring-1 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all"
             />
             {search && (
               <button
+                type="button"
                 onClick={() => handleSearchChange("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 hover:text-blue-700"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-[#5C5C60] hover:text-[#0A0A0C] cursor-pointer"
+                aria-label="Clear search"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          {/* Status Dropdown */}
-          <div className="relative sm:w-48">
-            <select
-              value={statusFilter}
-              onChange={(e) => handleStatusChange(e.target.value)}
-              className="w-full appearance-none bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500/50 cursor-pointer transition-all pr-8"
-            >
-              <option value="ALL" className="bg-white text-slate-900">All statuses</option>
-              <option value="COMPLETED" className="bg-white text-slate-900">Completed</option>
-              <option value="PROCESSING" className="bg-white text-slate-900">Processing</option>
-              <option value="QUEUED" className="bg-white text-slate-900">Queued</option>
-              <option value="FAILED" className="bg-white text-slate-900">Failed</option>
-            </select>
-            <div className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 text-xs">
-              ▾
-            </div>
-          </div>
-        </div>
-
-        {/* Row 2: Date Range Filter & Sort Filter */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-slate-100">
-          {/* Date Range Popover Button */}
-          <div className="relative" ref={datePickerRef}>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowDatePicker(!showDatePicker);
-              }}
-              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all ${fromDate || toDate
-                ? "bg-blue-500/10 border-blue-500/30 text-blue-700"
-                : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                }`}
-            >
-              <Calendar className="h-3.5 w-3.5 text-slate-600" />
-              <span>
-                {fromDate || toDate
-                  ? `${fromDate || "Start"} → ${toDate || "End"}`
-                  : "Date range"}
-              </span>
-              <span className="text-slate-500 text-[10px]">▾</span>
-            </button>
-
-            {/* Date Picker Popover */}
-            {showDatePicker && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="absolute left-0 top-full mt-2 z-50 w-72 rounded-xl border border-slate-200 bg-white p-4 shadow-md     space-y-3"
+          <div className={styles.filterControls}>
+            {/* Status Dropdown */}
+            <div className={styles.selectWrap}>
+              <select
+                value={statusFilter}
+                onChange={(e) => handleStatusChange(e.target.value)}
+                aria-label="Filter by status"
               >
-                <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                  <span className="text-xs font-semibold text-slate-900">Filter by Creation Date</span>
-                  {(fromDate || toDate) && (
-                    <button
-                      onClick={handleClearDateFilter}
-                      className="text-[11px] text-slate-600 hover:text-blue-700 transition-colors"
+                <option value="ALL">All statuses</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="PROCESSING">Processing</option>
+                <option value="QUEUED">Queued</option>
+                <option value="FAILED">Failed</option>
+              </select>
+              <ChevronDown className={`${styles.selectChevron} h-3.5 w-3.5`} />
+            </div>
+
+            {/* Date Range Popover */}
+            <div className="relative" ref={datePickerRef}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowDatePicker((v) => !v);
+                }}
+                className={`${styles.dateFilterBtn} ${
+                  fromDate || toDate ? styles.dateFilterActive : ""
+                }`}
+              >
+                <Calendar className="h-3.5 w-3.5 opacity-70" />
+                <span>
+                  {fromDate || toDate
+                    ? `${fromDate || "Start"} → ${toDate || "End"}`
+                    : "Date range"}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+              </button>
+
+              {showDatePicker && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute right-0 top-full mt-1.5 z-50 w-72 border border-[#D8D6CE] bg-[#FAF9F6] p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between pb-2 border-b border-[#D8D6CE]">
+                    <span
+                      className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#0A0A0C]"
+                      style={{ fontFamily: "var(--font-mono)" }}
                     >
-                      Clear
+                      Date Range
+                    </span>
+                    {(fromDate || toDate) && (
+                      <button
+                        type="button"
+                        onClick={handleClearDateFilter}
+                        className="text-[11px] font-medium text-[#0047FF] hover:underline cursor-pointer"
+                        style={{ fontFamily: "var(--font-mono)" }}
+                      >
+                        CLEAR
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div>
+                      <label
+                        className="block mb-1 text-[10px] font-medium uppercase tracking-[0.06em] text-[#5C5C60]"
+                        style={{ fontFamily: "var(--font-mono)" }}
+                      >
+                        From
+                      </label>
+                      <input
+                        type="date"
+                        value={fromDate}
+                        onChange={(e) => {
+                          setFromDate(e.target.value);
+                          resetPageToFirst();
+                        }}
+                        className="w-full h-9 rounded-[2px] border border-[#D8D6CE] bg-[#F5F4F0] px-2.5 text-xs text-[#0A0A0C] focus:outline-none focus:border-[#0A0A0C]"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        className="block mb-1 text-[10px] font-medium uppercase tracking-[0.06em] text-[#5C5C60]"
+                        style={{ fontFamily: "var(--font-mono)" }}
+                      >
+                        To
+                      </label>
+                      <input
+                        type="date"
+                        value={toDate}
+                        onChange={(e) => {
+                          setToDate(e.target.value);
+                          resetPageToFirst();
+                        }}
+                        className="w-full h-9 rounded-[2px] border border-[#D8D6CE] bg-[#F5F4F0] px-2.5 text-xs text-[#0A0A0C] focus:outline-none focus:border-[#0A0A0C]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowDatePicker(false)}
+                      className="h-8 rounded-[2px] bg-[#0A0A0C] px-3.5 text-xs font-medium text-[#F5F4F0] hover:bg-[#0047FF] transition-colors cursor-pointer"
+                    >
+                      Apply
                     </button>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <div>
-                    <label className="text-[11px] text-slate-600 block mb-1">From Date</label>
-                    <input
-                      type="date"
-                      value={fromDate}
-                      onChange={(e) => {
-                        setFromDate(e.target.value);
-                        resetPageToFirst();
-                      }}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] text-slate-600 block mb-1">To Date</label>
-                    <input
-                      type="date"
-                      value={toDate}
-                      onChange={(e) => {
-                        setToDate(e.target.value);
-                        resetPageToFirst();
-                      }}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-blue-500"
-                    />
                   </div>
                 </div>
+              )}
+            </div>
 
-                <div className="flex justify-end pt-1">
-                  <Button
-                    size="sm"
-                    className="h-7 text-xs bg-blue-600 hover:bg-blue-700 text-white"
-                    onClick={() => setShowDatePicker(false)}
-                  >
-                    Apply
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Sort Dropdown */}
-          <div className="flex items-center gap-2 ml-auto">
-            <div className="relative">
+            {/* Sort Dropdown */}
+            <div className={styles.selectWrap}>
               <select
                 value={sortOrder}
                 onChange={(e) => handleSortChange(e.target.value as "newest" | "oldest")}
-                className="appearance-none bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500/50 cursor-pointer pr-7 transition-all"
+                aria-label="Sort reports"
               >
-                <option value="newest" className="bg-white text-slate-900">Newest first</option>
-                <option value="oldest" className="bg-white text-slate-900">Oldest first</option>
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
               </select>
-              <div className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-600 text-[10px]">
-                ▾
-              </div>
+              <ChevronDown className={`${styles.selectChevron} h-3.5 w-3.5`} />
             </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Reports List Card */}
-      {loadError && <div role="alert" className={styles.loadError}>{loadError} <button onClick={fetchReports}>Retry</button></div>}
-      <Card className={styles.reportList}>
-        <CardContent className="p-0">
-          {!loading && reports.length > 0 && <div className={styles.tableHead} aria-hidden="true"><span>Report</span><span>Status</span><span>Created</span><span /></div>}
-          {loading ? (
-            <div className="divide-y divide-white/5" role="status" aria-label="Loading reports">
-              {Array.from({ length: 5 }, (_, idx) => (
-                <div key={idx} className="flex items-center justify-between p-4 px-6 animate-pulse">
-                  <div className="space-y-2.5">
-                    <div className="flex items-center gap-3">
-                      <div className="h-4 w-36 rounded-md bg-slate-100" />
-                      <div className="h-5 w-20 rounded-full bg-slate-100" />
-                    </div>
-                    <div className="h-3 w-48 rounded bg-slate-100" />
-                  </div>
-                  <div className="h-5 w-5 rounded bg-slate-100" />
+      {/* Load Error */}
+      {loadError && (
+        <div role="alert" className={styles.loadError}>
+          {loadError}
+          <button type="button" onClick={fetchReports}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Reports Archive Table */}
+      <div className={styles.reportList}>
+        {/* Always show muted architectural table header so structure is clear even when empty */}
+        <div className={styles.tableHead} aria-hidden="true">
+          <span>Job ID</span>
+          <span>Report</span>
+          <span>Dataset</span>
+          <span>Status</span>
+          <span>Created</span>
+          <span className="text-right">PDF</span>
+        </div>
+
+        {loading ? (
+          <div className="divide-y divide-[#D8D6CE]" role="status" aria-label="Loading reports">
+            {Array.from({ length: 4 }, (_, idx) => (
+              <div
+                key={idx}
+                className="flex items-center justify-between px-5 py-4 animate-pulse"
+              >
+                <div className="space-y-2">
+                  <div className="h-3.5 w-44 bg-[#EAE8E2]" />
+                  <div className="h-3 w-28 bg-[#EAE8E2]" />
                 </div>
-              ))}
-            </div>
-          ) : reports.length === 0 ? (
-            <div className="p-16 text-center text-muted-foreground flex flex-col items-center">
-              <div className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center mb-3">
-                <FileText className="h-6 w-6 text-slate-600" />
+                <div className="h-6 w-24 bg-[#EAE8E2]" />
               </div>
-              <p className="text-slate-900 font-medium text-base">No reports found</p>
-              <p className="text-xs text-slate-600 mt-1 max-w-sm">
-                {search || statusFilter !== "ALL" || fromDate || toDate
-                  ? "No reports match your active filter criteria. Try clearing some filters."
-                  : "Generate your first report from the dashboard to see it here."}
-              </p>
-              {(search || statusFilter !== "ALL" || fromDate || toDate) && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setSearch("");
-                    setStatusFilter("ALL");
-                    setFromDate("");
-                    setToDate("");
-                    resetPageToFirst();
-                  }}
-                  className="mt-4 border-slate-200 text-xs"
+            ))}
+          </div>
+        ) : reports.length === 0 ? (
+          <div className="px-6 py-14 text-center flex flex-col items-center">
+            <div className="w-11 h-11 border border-[#D8D6CE] bg-[#F5F4F0] flex items-center justify-center mb-4">
+              <FileText className="h-5 w-5 text-[#5C5C60]" />
+            </div>
+            <p
+              className="text-[#0A0A0C] font-medium text-[18px] tracking-[-0.02em]"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              {hasActiveFilters ? "No matching reports" : "No reports generated yet"}
+            </p>
+            <p className="text-[13px] text-[#5C5C60] mt-1.5 max-w-sm leading-relaxed">
+              {hasActiveFilters
+                ? "No reports match your active search or filters. Clear them to view the full archive."
+                : "Create a report layout in the builder or upload a CSV dataset on the dashboard to queue your first PDF."}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              {hasActiveFilters ? (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className={styles.secondaryCta}
                 >
                   Reset all filters
-                </Button>
+                </button>
+              ) : (
+                <>
+                  <Link href="/builder" className={styles.primaryCta}>
+                    <Plus className="h-4 w-4" />
+                    <span>Open Builder</span>
+                  </Link>
+                  <Link href="/dashboard" className={styles.secondaryCta}>
+                    <span>Go to Dashboard</span>
+                    <ArrowUpRight className="h-3.5 w-3.5 text-[#5C5C60]" />
+                  </Link>
+                </>
               )}
             </div>
-          ) : (
-            <div className="divide-y divide-white/5">
-              {reports.map((report) => (
-                <div
-                  key={report.id}
-                  className={styles.reportRow}
-                >
-                  {/* Left Column: Title, Badge, Dates */}
-                  <div className={styles.reportName}>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <Link href={`/reports/${report.id}`} className="font-semibold text-sm text-slate-900">
-                        {report.reportType.toLowerCase().replace(/_/g, " ").replace(/^./, c => c.toUpperCase())}
-                      </Link>
-                      {report.status === "FAILED" && report.errorMessage && (
-                        <span
-                          className="text-xs text-rose-700/90 max-w-xs truncate"
-                          title={report.errorMessage}
-                        >
-                          {report.errorMessage}
-                        </span>
-                      )}
-                    </div>
+          </div>
+        ) : (
+          <div>
+            {reports.map((report) => (
+              <div key={report.id} className={styles.reportRow}>
+                {/* Job ID */}
+                <span className={styles.reportJobId} title={report.id}>
+                  #{report.id.slice(0, 8)}
+                </span>
 
-                    {/* Clean Dates with proper ' · ' separator (eliminating any 'ò' artifact) */}
-                    <p className="text-xs text-slate-600 flex flex-wrap items-center gap-1.5">
-                      {report.dataset?.name && (
-                        <span className="text-slate-500">{report.dataset.name}</span>
-                      )}
-                    </p>
-                  </div>
-                  <div>{getStatusBadge(report.status)}</div>
-                  <time className={styles.reportDate} dateTime={report.createdAt}>{formatDateTime(report.createdAt)}</time>
-
-                  {/* Right Actions: '···' Menu + Chevron */}
-                  <div
-                    className="flex items-center gap-1 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
+                {/* Report Type */}
+                <div className={styles.reportName}>
+                  <Link
+                    href={`/reports/${report.id}`}
+                    className="block truncate text-[13px] font-medium text-[#0A0A0C]"
                   >
-                    {/* Action Menu (···) */}
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setOpenMenuId(openMenuId === report.id ? null : report.id);
-                        }}
-                        className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-600 hover:text-blue-700 hover:bg-slate-100 transition-colors"
-                        title="Actions"
-                        aria-label="Actions menu"
-                      >
-                        <MoreHorizontal className="h-4 w-4" />
-                      </button>
+                    {report.reportType
+                      .toLowerCase()
+                      .replace(/_/g, " ")
+                      .replace(/^./, (c) => c.toUpperCase())}
+                  </Link>
+                  {report.status === "FAILED" && report.errorMessage && (
+                    <span
+                      className="block truncate text-[11px] text-[#5C5C60] mt-0.5"
+                      title={report.errorMessage}
+                    >
+                      {report.errorMessage}
+                    </span>
+                  )}
+                </div>
 
-                      {/* Dropdown Menu */}
-                      {openMenuId === report.id && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute right-0 top-full mt-1.5 z-50 w-44 rounded-xl border border-slate-200 bg-white p-1 shadow-md    "
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              router.push(`/reports/${report.id}`);
-                            }}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-slate-700 hover:text-blue-700 hover:bg-slate-100 transition-colors text-left"
-                          >
-                            <FileText className="h-3.5 w-3.5 text-slate-600" />
-                            View details
-                          </button>
+                {/* Dataset */}
+                <span className={styles.reportDataset} title={report.dataset?.name || ""}>
+                  {report.dataset?.name || "—"}
+                </span>
 
-                          <div className="my-1 border-t border-slate-100" />
+                {/* Status */}
+                <div>{getStatusBadge(report.status)}</div>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              setReportToDelete(report);
-                            }}
-                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs text-rose-700 hover:text-rose-800 hover:bg-rose-50 transition-colors text-left"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 text-rose-700" />
-                            Delete report
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                {/* Created */}
+                <time className={styles.reportDate} dateTime={report.createdAt}>
+                  {formatDateTime(report.createdAt)}
+                </time>
 
-                    {/* Chevron Link */}
+                {/* Actions */}
+                <div
+                  className="flex items-center justify-end gap-1 shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="relative">
                     <button
                       type="button"
-                      onClick={() => router.push(`/reports/${report.id}`)}
-                      className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 group-hover:text-blue-700 transition-colors"
-                      aria-label="View report"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenMenuId(openMenuId === report.id ? null : report.id);
+                      }}
+                      className="h-8 w-8 rounded-[2px] flex items-center justify-center text-[#5C5C60] hover:text-[#0A0A0C] hover:bg-[#EAE8E2] transition-colors cursor-pointer"
+                      title="Actions"
+                      aria-label="Actions menu"
                     >
-                      <ChevronRight className="h-4 w-4" />
+                      <MoreHorizontal className="h-4 w-4" />
                     </button>
+
+                    {openMenuId === report.id && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute right-0 top-full mt-1 z-50 w-44 border border-[#D8D6CE] bg-[#FAF9F6] p-1"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            router.push(`/reports/${report.id}`);
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 text-xs text-[#0A0A0C] hover:bg-[#EAE8E2] transition-colors text-left cursor-pointer"
+                        >
+                          <FileText className="h-3.5 w-3.5 text-[#5C5C60]" />
+                          View details
+                        </button>
+                        <div className="my-1 border-t border-[#D8D6CE]" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setReportToDelete(report);
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-2 text-xs text-[#0A0A0C] hover:bg-[#EAE8E2] transition-colors text-left cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-[#5C5C60]" />
+                          Delete report
+                        </button>
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
 
-          {/* Numbered Pagination Toolbar */}
-          {!loading && total > 0 && (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 px-5 border-t border-slate-100 bg-slate-50">
-              {/* Left: Summary text */}
-              <div className="text-xs text-slate-600">
-                Showing{" "}
-                <span className="font-semibold text-slate-900">
-                  {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)}
-                </span>{" "}
-                of <span className="font-semibold text-slate-900">{total}</span> reports
-              </div>
-
-              {/* Right: Numbered Pagination Controls & Page Size */}
-              <div className="flex items-center gap-1.5">
-                {/* Previous Button (<) with cursor-pointer & micro-interactions */}
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => handlePageChange(page - 1)}
-                  className={`group relative h-8 w-8 rounded-lg flex items-center justify-center border border-slate-200 transition-all duration-200 select-none ${
-                    page <= 1
-                      ? "opacity-30 cursor-not-allowed bg-slate-50 text-slate-400"
-                      : "cursor-pointer bg-slate-50 text-slate-700 hover:text-blue-700 hover:bg-slate-100 hover:border-slate-300 "
-                  }`}
-                  aria-label="Previous page"
-                  title="Previous page"
-                >
-                  <ChevronLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-0.5" />
-                </button>
-
-                {/* Numbered Page Buttons */}
-                <div className="flex items-center gap-1">{renderPageNumbers()}</div>
-
-                {/* Next Button (>) with cursor-pointer & micro-interactions */}
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => handlePageChange(page + 1)}
-                  className={`group relative h-8 w-8 rounded-lg flex items-center justify-center border border-slate-200 transition-all duration-200 select-none ${
-                    page >= totalPages
-                      ? "opacity-30 cursor-not-allowed bg-slate-50 text-slate-400"
-                      : "cursor-pointer bg-slate-50 text-slate-700 hover:text-blue-700 hover:bg-slate-100 hover:border-slate-300 "
-                  }`}
-                  aria-label="Next page"
-                  title="Next page"
-                >
-                  <ChevronRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                </button>
-
-                {/* Page Size Selector */}
-                <div className="relative ml-2">
-                  <select
-                    value={pageSize}
-                    onChange={(e) => {
-                      setPageSize(Number(e.target.value));
-                      handlePageChange(1);
-                    }}
-                    className="appearance-none bg-slate-50 border border-slate-200 rounded-lg pl-2 pr-6 py-1 text-xs text-slate-700 focus:outline-none cursor-pointer hover:bg-slate-100 transition-colors"
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/reports/${report.id}`)}
+                    className="h-8 w-8 rounded-[2px] flex items-center justify-center text-[#5C5C60] hover:text-[#0047FF] transition-colors cursor-pointer"
+                    aria-label="View report"
                   >
-                    <option value={20} className="bg-white text-slate-900">20 / page</option>
-                    <option value={50} className="bg-white text-slate-900">50 / page</option>
-                    <option value={100} className="bg-white text-slate-900">100 / page</option>
-                  </select>
-                  <div className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-600 text-[9px]">
-                    ▾
-                  </div>
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            ))}
+          </div>
+        )}
 
-      {/* Accidental Deletion Confirmation Modal */}
+        {/* Numbered Pagination Toolbar */}
+        {!loading && total > 0 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-3.5 border-t border-[#D8D6CE] bg-[#EAE8E2]/60">
+            <div
+              className="text-[11px] text-[#5C5C60]"
+              style={{ fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums" }}
+            >
+              SHOWING{" "}
+              <span className="font-semibold text-[#0A0A0C]">
+                {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)}
+              </span>{" "}
+              OF <span className="font-semibold text-[#0A0A0C]">{total}</span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => handlePageChange(page - 1)}
+                className="h-8 w-8 rounded-[2px] flex items-center justify-center border border-[#D8D6CE] text-[#0A0A0C] hover:border-[#0A0A0C] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                aria-label="Previous page"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              <div className="flex items-center gap-1">{renderPageNumbers()}</div>
+
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => handlePageChange(page + 1)}
+                className="h-8 w-8 rounded-[2px] flex items-center justify-center border border-[#D8D6CE] text-[#0A0A0C] hover:border-[#0A0A0C] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                aria-label="Next page"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+
+              <div className={`${styles.selectWrap} ml-2`}>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    handlePageChange(1);
+                  }}
+                  aria-label="Rows per page"
+                  className="!h-8"
+                >
+                  <option value={20}>20 / page</option>
+                  <option value={50}>50 / page</option>
+                  <option value={100}>100 / page</option>
+                </select>
+                <ChevronDown className={`${styles.selectChevron} h-3.5 w-3.5`} />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Architectural Deletion Confirmation Modal */}
       {reportToDelete && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4   duration-200">
+        <div
+          className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-[4px] flex items-center justify-center p-4"
+          onClick={() => !isDeleting && setReportToDelete(null)}
+        >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-md space-y-4   duration-200"
+            className="w-full max-w-[420px] border border-[#D8D6CE] bg-[#FAF9F6] p-7 text-[#0A0A0C] space-y-4"
           >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-700">
-                <AlertTriangle className="w-5 h-5" />
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 border border-[#D8D6CE] bg-[#EAE8E2] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4 text-[#0A0A0C]" />
               </div>
               <div>
-                <h3 className="text-base font-semibold text-slate-900">Delete Report?</h3>
-                <p className="text-xs text-slate-600">
-                  {reportToDelete.reportType.replace(/_/g, " ")} · {formatDateTime(reportToDelete.createdAt)}
+                <p
+                  className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#5C5C60]"
+                  style={{ fontFamily: "var(--font-mono)" }}
+                >
+                  CONFIRM DELETION
+                </p>
+                <h3
+                  className="mt-1 text-[20px] font-medium leading-tight tracking-[-0.02em] text-[#0A0A0C]"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  Delete this report?
+                </h3>
+                <p
+                  className="mt-1 text-[11px] text-[#5C5C60]"
+                  style={{ fontFamily: "var(--font-mono)" }}
+                >
+                  #{reportToDelete.id.slice(0, 8)} · {formatDateTime(reportToDelete.createdAt)}
                 </p>
               </div>
             </div>
 
-            <p className="text-sm text-slate-700 leading-relaxed">
-              Are you sure you want to delete this report? This will permanently delete the report
-              data and its generated PDF artifact from storage. This action cannot be undone.
+            <p className="text-[13px] text-[#5C5C60] leading-relaxed">
+              This permanently removes the report record and its generated PDF artifact from storage. This action cannot be undone.
             </p>
 
             {deleteError && (
-              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-700">
+              <div className="p-3 border border-[#0A0A0C] bg-[#EAE8E2] text-xs text-[#0A0A0C]">
                 {deleteError}
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <Button
-                variant="outline"
-                size="sm"
+            <div className="flex items-center justify-end gap-2.5 border-t border-[#D8D6CE] pt-4">
+              <button
+                type="button"
                 onClick={() => setReportToDelete(null)}
                 disabled={isDeleting}
-                className="border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-blue-700"
+                className={styles.secondaryCta}
               >
                 Cancel
-              </Button>
-              <Button
-                variant="default"
-                size="sm"
+              </button>
+              <button
+                type="button"
                 onClick={handleDeleteConfirm}
                 disabled={isDeleting}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-medium"
+                className="inline-flex h-9 items-center gap-2 rounded-[2px] bg-[#0A0A0C] px-4 text-[13px] font-medium text-[#F5F4F0] hover:bg-[#0047FF] disabled:opacity-50 transition-colors cursor-pointer"
               >
                 {isDeleting ? (
                   <>
-                    <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Deleting...
                   </>
                 ) : (
                   <>
-                    <Trash2 className="mr-2 h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" />
                     Delete Report
                   </>
                 )}
-              </Button>
+              </button>
             </div>
           </div>
         </div>

@@ -1,154 +1,130 @@
 @import "tailwindcss";
 
+:root {
+  /* Surfaces — Architectural Chalk & Obsidian */
+  --bg-canvas: #F5F4F0;
+  --bg-surface: #EAE8E2;
+  --bg-elevated: #FAF9F6;
+  --bg-obsidian: #0A0A0C;
+
+  /* Typography */
+  --ink-primary: #0A0A0C;
+  --ink-secondary: #5C5C60;
+  --ink-muted: #8A8A8E;
+
+  /* Borders (1px hairlines only) */
+  --border-hairline: #D8D6CE;
+  --border-strong: #0A0A0C;
+
+  /* Accent — Blueprint Cobalt */
+  --accent-cobalt: #0047FF;
+  --accent-cobalt-hover: #0038CC;
+  --accent-cobalt-tint: rgba(0, 71, 255, 0.06);
+
+  /* Fonts */
+  --font-display: var(--font-inter-tight), "Inter Tight", sans-serif;
+  --font-sans: var(--font-inter), "Inter", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
+}
+
 @theme {
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
-
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
-
   --color-popover: hsl(var(--popover));
   --color-popover-foreground: hsl(var(--popover-foreground));
-
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
-
   --color-secondary: hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
-
   --color-muted: hsl(var(--muted));
   --color-muted-foreground: hsl(var(--muted-foreground));
-
   --color-accent: hsl(var(--accent));
   --color-accent-foreground: hsl(var(--accent-foreground));
-
   --color-destructive: hsl(var(--destructive));
   --color-destructive-foreground: hsl(var(--destructive-foreground));
-
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
-
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-inter), "Inter", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
 }
 
 @layer base {
   :root {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
-    --radius: 0.75rem;
+    --background: 48 16% 95%;
+    --foreground: 240 9% 4%;
+    --card: 45 20% 98%;
+    --card-foreground: 240 9% 4%;
+    --popover: 45 20% 98%;
+    --popover-foreground: 240 9% 4%;
+    --primary: 240 9% 4%;
+    --primary-foreground: 48 16% 95%;
+    --secondary: 45 14% 90%;
+    --secondary-foreground: 240 9% 4%;
+    --muted: 45 14% 90%;
+    --muted-foreground: 240 2% 37%;
+    --accent: 223 100% 50%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 240 9% 4%;
+    --destructive-foreground: 48 16% 95%;
+    --border: 48 12% 83%;
+    --input: 48 12% 83%;
+    --ring: 223 100% 50%;
+    --radius: 2px;
   }
-}
 
-@layer base {
   * {
     @apply border-border;
   }
+
   body {
-    @apply bg-background text-foreground;
-    background-image: radial-gradient(circle at 50% -20%, #1a1a2e 0%, transparent 50%),
-                      radial-gradient(circle at -20% 50%, #16213e 0%, transparent 50%);
-    background-attachment: fixed;
+    background: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
   }
 }
 
 .glass-card {
-  @apply bg-white/5 backdrop-blur-md border border-white/10 shadow-[0_4px_30px_rgba(0,0,0,0.1)] rounded-[var(--radius)];
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: 0px;
 }
 
 .glass-button {
-  @apply bg-white/10 hover:bg-white/20 text-white font-medium border border-white/10 backdrop-blur-sm transition-all;
+  background: transparent;
+  color: var(--ink-primary);
+  border: 1px solid var(--border-hairline);
+  border-radius: 2px;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.glass-button:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
 }
 
 .rf-light-shell {
-  --background: 0 0% 100%;
-  --foreground: 217 30% 14%;
-  --card: 0 0% 100%;
-  --card-foreground: 217 30% 14%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 217 30% 14%;
-  --primary: 230 76% 55%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 215 25% 96%;
-  --secondary-foreground: 217 30% 20%;
-  --muted: 215 25% 96%;
-  --muted-foreground: 216 19% 38%;
-  --accent: 220 40% 94%;
-  --accent-foreground: 217 30% 20%;
-  --border: 215 22% 89%;
-  --input: 215 22% 84%;
-  --ring: 230 76% 55%;
   min-height: 100vh;
-  background: #f5f6f8;
-  color: #17212f;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
   color-scheme: light;
 }
 
-.rf-light-shell > header {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  background: #fff;
-  border-bottom: 1px solid #e2e6ec;
-  backdrop-filter: none;
+.rf-dashboard-main {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 36px 24px 64px;
 }
 
-.rf-light-shell > header > div {
-  max-width: 1480px;
-  padding-inline: clamp(16px, 3vw, 48px);
-}
-
-.rf-light-shell > header a { color: #283344; }
-.rf-light-shell > header nav a { color: #596577; }
-.rf-light-shell > header nav a:hover { background: #f1f4f9; color: #24324a; }
-.rf-light-shell > header nav a[aria-current="page"] {
-  color: #3654d9;
-  background: #eef1ff;
-  border-color: transparent;
-  box-shadow: none;
-}
-.rf-light-shell > header button { color: #596577; border-color: #dfe4eb; background: #fff; }
-.rf-light-shell > header button:hover { color: #24324a; background: #f1f4f9; }
-.rf-dashboard-main { max-width: 1480px; margin: 0 auto; padding: 28px clamp(16px, 3vw, 48px) 48px; }
-
-@media (max-width: 640px) {
-  .rf-light-shell > header > div {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    height: auto;
-    gap: 8px;
-    padding-block: 10px 6px;
+@media (min-width: 768px) {
+  .rf-dashboard-main {
+    padding-inline: 40px;
   }
-  .rf-light-shell > header > div > div:first-child { display: contents; }
-  .rf-light-shell > header > div > div:first-child > a { grid-column: 1; grid-row: 1; justify-self: start; }
-  .rf-light-shell > header > div > div:last-child { grid-column: 2; grid-row: 1; }
-  .rf-light-shell > header nav {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    white-space: nowrap;
-    padding-bottom: 2px;
-  }
-  .rf-dashboard-main { padding-top: 20px; }
 }
