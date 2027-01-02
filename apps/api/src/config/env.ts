@@ -127,6 +127,12 @@ export function validateEnvOrExit(): void {
     if (!process.env.REDIS_URL || !process.env.REDIS_URL.trim()) {
       missing.push('REDIS_URL');
     }
+    if (!process.env.CORS_ORIGIN || !process.env.CORS_ORIGIN.trim()) {
+      missing.push('CORS_ORIGIN');
+    }
+    if (!process.env.APP_URL || !process.env.APP_URL.trim()) {
+      missing.push('APP_URL');
+    }
     if (process.env.JWT_SECRET && process.env.JWT_SECRET.length < 32) {
       console.error(
         JSON.stringify({

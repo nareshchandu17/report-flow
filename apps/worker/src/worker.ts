@@ -85,6 +85,14 @@ const worker = new Worker(QUEUE_NAME, processor, {
   maxStalledCount: 2,
 });
 
+queue.on('error', (err) => {
+  console.error(JSON.stringify({ level: 'error', event: 'queue_error', error: err?.message }));
+});
+
+worker.on('error', (err) => {
+  console.error(JSON.stringify({ level: 'error', event: 'worker_error', error: err?.message }));
+});
+
 worker.on('completed', (job) => {
   console.log(JSON.stringify({ level: 'info', event: 'job_completed', bullJobId: job.id, reportJobId: job.data?.jobId }));
 });
@@ -97,17 +105,29 @@ worker.on('stalled', (jobId) => {
   console.warn(JSON.stringify({ level: 'warn', event: 'job_stalled', bullJobId: jobId }));
 });
 
-// Periodically prune expired RevokedToken rows so PostgreSQL never accumulates stale entries
+// Periodically prune expired auth/reset/verification tokens so PostgreSQL never accumulates stale entries
 const pruneExpiredTokens = async () => {
   try {
-    const result = await prisma.revokedToken.deleteMany({
-      where: { expiresAt: { lt: new Date() } },
-    });
-    if (result.count > 0) {
-      console.log(JSON.stringify({ level: 'info', event: 'revoked_tokens_pruned', count: result.count }));
+    const now = new Date();
+    const [revoked, resets, verifications] = await Promise.all([
+      prisma.revokedToken.deleteMany({ where: { expiresAt: { lt: now } } }),
+      prisma.passwordResetToken.deleteMany({ where: { OR: [{ expiresAt: { lt: now } }, { usedAt: { not: null } }] } }),
+      prisma.emailVerificationToken.deleteMany({ where: { OR: [{ expiresAt: { lt: now } }, { usedAt: { not: null } }] } }),
+    ]);
+    const total = revoked.count + resets.count + verifications.count;
+    if (total > 0) {
+      console.log(
+        JSON.stringify({
+          level: 'info',
+          event: 'tokens_pruned',
+          revoked: revoked.count,
+          passwordReset: resets.count,
+          emailVerification: verifications.count,
+        })
+      );
     }
   } catch (err: any) {
-    console.warn(JSON.stringify({ level: 'warn', event: 'revoked_tokens_prune_failed', error: err?.message }));
+    console.warn(JSON.stringify({ level: 'warn', event: 'tokens_prune_failed', error: err?.message }));
   }
 };
 void pruneExpiredTokens();

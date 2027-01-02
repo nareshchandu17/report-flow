@@ -60,4 +60,5 @@ curl https://<API_DOMAIN>/health
 ## 3. Free Alerting & Monitoring (\$0)
 
 1. **UptimeRobot (free):** Add an HTTP(s) monitor checking `https://<API_DOMAIN>/health` every 5 minutes with email alerts on down/degraded (`503`).
-2. **Optional Cloudflare R2 (10 GB free, \$0 egress):** Set `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in the VM `.env` when scaling beyond a single VM (uses the built-in zero-dependency SigV4 adapter in `packages/shared/src/storage/r2.ts`).
+2. **File Storage (current vs multi-VM):** Single-VM deployments persist CSVs, logos, and PDFs via shared Docker volumes (`rf_uploads`, `rf_logos`, `rf_reports`). When scaling past 1 VM, wire the standalone zero-dependency SigV4 adapter in `packages/shared/src/storage/r2.ts` into the upload/download/worker routes (setting `R2_*` env vars alone does not activate it yet).
+3. **Important Vercel check:** Always set `NEXT_PUBLIC_API_URL` in Vercel (otherwise client requests fall back to `http://localhost:4000/api`).

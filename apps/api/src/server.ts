@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { prisma } from 'database';
 import { env, validateEnvOrExit } from './config/env';
@@ -11,6 +12,8 @@ import templateRoutes from './routes/templates';
 import brandingRoutes from './routes/branding';
 
 validateEnvOrExit();
+
+const logger = pino({ level: env.LOG_LEVEL });
 
 const app = express();
 const trustProxyRaw = process.env.TRUST_PROXY;
@@ -71,7 +74,7 @@ app.use(
 app.use(express.json({ limit: '10mb' }));
 app.use(
   pinoHttp({
-    level: env.LOG_LEVEL,
+    logger,
     autoLogging: true,
     redact: ['req.headers.authorization', 'req.headers.cookie', 'req.body.password', 'req.body.csvData'],
   })
@@ -146,13 +149,13 @@ app.use((err: any, req: express.Request, res: express.Response, _next: express.N
 });
 
 const server = app.listen(env.PORT, () => {
-  console.log(JSON.stringify({ level: 'info', event: 'api_started', port: env.PORT }));
+  logger.info({ event: 'api_started', port: env.PORT });
 });
 
 const shutdown = async (signal: string) => {
-  console.log(JSON.stringify({ level: 'info', event: 'api_shutdown_start', signal }));
+  logger.info({ event: 'api_shutdown_start', signal });
   const forceTimer = setTimeout(() => {
-    console.error(JSON.stringify({ level: 'error', event: 'api_shutdown_forced_timeout' }));
+    logger.error({ event: 'api_shutdown_forced_timeout' });
     process.exit(1);
   }, 10_000);
   forceTimer.unref();
