@@ -2,7 +2,10 @@
 
 **A background reporting engine for turning large CSV datasets into branded PDF documents.**
 
-[Source](https://github.com/nareshchandu17/report-flow) · [Architecture](#architecture) · [Benchmarks](#performance-benchmarks) · [Local setup](#getting-started)
+[Live Demo](https://report-flow-five.vercel.app) · [API Health](https://report-flow-lejn.onrender.com/health) · [Source](https://github.com/nareshchandu17/report-flow) · [Architecture](#architecture) · [Benchmarks](#performance-benchmarks) · [Local setup](#quickstart)
+
+> **Live Deployment:** [https://report-flow-five.vercel.app](https://report-flow-five.vercel.app)  
+> Backend API & BullMQ Worker: [https://report-flow-lejn.onrender.com/health](https://report-flow-lejn.onrender.com/health) *(Free-tier backend may take ~30–50s to wake on first cold request.)*
 
 ## Project at a glance
 
@@ -23,6 +26,8 @@ PageSpeed scores require a deployed URL and a measured run. No production score 
 Background PDF report generator with dynamic CSV ingestion, automatic schema inference, custom formula metrics, drag-and-drop report builder, and cursor-based streaming — built with Node.js, Express, BullMQ, Redis, Prisma, and Next.js.
 
 <p align="left">
+  <a href="https://report-flow-five.vercel.app"><img src="https://img.shields.io/badge/Live_Demo-Vercel-000000?style=flat-square&logo=vercel" alt="Live Demo"></a>
+  <a href="https://report-flow-lejn.onrender.com/health"><img src="https://img.shields.io/badge/API-Render-46E3B7?style=flat-square&logo=render&logoColor=black" alt="API on Render"></a>
   <a href="https://github.com/nareshchandu17/report-flow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nareshchandu17/report-flow/ci.yml?branch=main&style=flat-square&logo=github&label=build" alt="Build Status"></a>
   <img src="https://img.shields.io/badge/TypeScript-5.9.3-blue?style=flat-square" alt="TypeScript">
   <img src="https://img.shields.io/badge/Next.js-16.5.3-black?style=flat-square" alt="Next.js">
@@ -270,17 +275,32 @@ npm run build
 
 ---
 
+## Production Deployment
+
+ReportFlow is deployed end-to-end on a **\$0 zero-card production stack**:
+
+| Layer | Service | URL / Notes |
+|---|---|---|
+| **Frontend (`apps/web`)** | **Vercel** | [https://report-flow-five.vercel.app](https://report-flow-five.vercel.app) |
+| **API + BullMQ Worker** | **Render** (`render.yaml` / `start:combined`) | [https://report-flow-lejn.onrender.com/health](https://report-flow-lejn.onrender.com/health) |
+| **Database** | **Neon PostgreSQL** | Pooled `DATABASE_URL` + direct `DIRECT_URL` migrations |
+| **Queue & Rate Limiter** | **Upstash Redis** | TLS (`rediss://`) for BullMQ + distributed rate limiting |
+| **Transactional Email** | **Brevo** | Email verification & password reset flows |
+
+---
+
 ## Roadmap
 
 ### Completed
+- **Production Deployment (\$0 Stack)**: Deployed live on Vercel + Render (`start:combined` API & worker supervisor) + Neon PostgreSQL + Upstash Redis (`rediss://`) + Brevo transactional email (verification & password reset).
 - **Dynamic & Schema-Agnostic CSV Ingestion**: Streaming arbitrary CSV parser, automatic type inference with user overrides, dynamic statistical analytics, vector charts, and safe AST-based custom formula metrics.
-- **High-Volume Streaming & Thread Offloading**: Indexed keyset cursor pagination (`500`-row batches), single-pass running accumulators, Node.js `worker_threads` PDF offloading, atomic disk writes, and verified 10,000-row benchmark (`+3.69 MB` peak heap delta).
+- **High-Volume Streaming & Thread Offloading**: Indexed keyset cursor pagination (`500`-row batches), single-pass running accumulators, Node.js `worker_threads` PDF offloading, atomic disk writes, and verified 10,000-row live Neon PostgreSQL benchmark (`+3.41 MB` peak heap delta).
 - **Custom Report Builder & Visual Layouts**: Drag-and-drop widget ordering, 4 theme presets, custom colors/fonts, validated PNG/JPEG brand logo uploads, template CRUD with immutable `layoutSnapshot` per job, and live multi-chart `recharts` preview.
 
 ### Future Enhancements
-- **Cloud Storage & Event Notifications**: S3 / Cloudflare R2 object storage with pre-signed download URLs, automated email delivery (Resend/SendGrid), and outbound webhook callbacks on job completion.
+- **Cloud Object Storage & Webhooks**: Wire the standalone Cloudflare R2 SigV4 adapter (`packages/shared/src/storage/r2.ts`) for multi-instance persistent PDFs/uploads with pre-signed download URLs and outbound completion webhooks.
 - **Team Workspaces & API Access**: Multi-tenant workspaces with role-based access control (RBAC) and scoped API tokens for headless programmatic reporting.
-- **JSON Ingestion & PostgreSQL Migration**: Extend ingestion beyond CSV to structured JSON/NDJSON and add a PostgreSQL deployment profile for high-concurrency multi-writer production workloads.
+- **JSON / NDJSON Ingestion**: Extend dynamic ingestion beyond CSV to structured JSON and newline-delimited JSON datasets.
 
 ---
 
