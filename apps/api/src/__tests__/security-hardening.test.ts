@@ -14,15 +14,20 @@ jest.mock('../queue', () => ({
   },
 }));
 
-jest.mock('../middleware/auth', () => ({
-  authMiddleware: (req: any, res: any, next: any) => {
-    const uid = req.headers['x-test-user-id'];
-    if (!uid) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Missing auth' } });
-    req.currentUser = { id: String(uid) };
-    next();
-  },
-  optionalAuthMiddleware: (_req: any, _res: any, next: any) => next(),
-}));
+jest.mock('../middleware/auth', () => {
+  const { createHash } = require('crypto');
+  return {
+    authMiddleware: (req: any, res: any, next: any) => {
+      const uid = req.headers['x-test-user-id'];
+      if (!uid) return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Missing auth' } });
+      req.currentUser = { id: String(uid) };
+      next();
+    },
+    optionalAuthMiddleware: (_req: any, _res: any, next: any) => next(),
+    hashToken: (token: string) => createHash('sha256').update(token).digest('hex'),
+    extractToken: () => ({}),
+  };
+});
 
 describe('Phase 5: Security Hardening & Ownership Enforcement', () => {
   let app: express.Application;
